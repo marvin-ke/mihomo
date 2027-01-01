@@ -57,6 +57,7 @@ def _read_state() -> Dict[str, Any]:
                 ],
                 "managed_hosts": [],
                 "managed_rules": [],
+                "delay_cache": {},
             }
             STATE_PATH.parent.mkdir(parents=True, exist_ok=True)
             STATE_PATH.write_text(json.dumps(default, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -68,6 +69,7 @@ def _read_state() -> Dict[str, Any]:
             d.setdefault("custom_rules", [])
             d.setdefault("managed_hosts", [])
             d.setdefault("managed_rules", [])
+            d.setdefault("delay_cache", {})
             return d
         except Exception:
             return {"disabled_providers": {}, "provider_meta": {}, "custom_rules": [], "managed_hosts": [], "managed_rules": []}
@@ -300,6 +302,17 @@ def _memory_listener() -> None:
             time.sleep(3)
 
 
+def _save_delay_cache(updates: Dict[str, int]) -> None:
+    if not updates:
+        return
+    state = _read_state()
+    dc = state.setdefault("delay_cache", {})
+    for k, v in updates.items():
+        if v is not None:
+            dc[str(k)] = int(v)
+    _write_state(state)
+
+
 def _read_live_stats() -> Dict[str, Any]:
     global _PREV_CONNS, _PREV_TS, _GROUP_RATES
     conns_count = 0
@@ -475,6 +488,8 @@ class Handler(BaseHTTPRequestHandler):
             except Exception:
                 configs = {}
                 online = False
+            state = _read_state()
+            delay_cache = state.get("delay_cache") or {}
             providers, node_provider_map = _provider_data()
             groups = []
             all_nodes = []
@@ -482,9 +497,10 @@ class Handler(BaseHTTPRequestHandler):
                 px = (_mihomo_req("GET", "/proxies", timeout=5.0) or {}).get("proxies") or {}
                 for name, info in px.items():
                     ptype = info.get("type")
+                    hist = info.get("history") or []
+                    live_delay = hist[-1].get("delay") if hist else None
+                    delay = live_delay if (live_delay is not None and live_delay > 0) else delay_cache.get(name, live_delay)
                     if ptype in ("Selector", "URLTest", "Fallback", "LoadBalance"):
-                        hist = info.get("history") or []
-                        delay = hist[-1].get("delay") if hist else None
                         groups.append({
                             "name": name,
                             "type": ptype,
@@ -494,8 +510,6 @@ class Handler(BaseHTTPRequestHandler):
                             "delay": delay,
                         })
                     elif ptype not in ("Direct", "Reject", "Compatible", "Pass", "RejectDrop"):
-                        hist = info.get("history") or []
-                        delay = hist[-1].get("delay") if hist else None
                         all_nodes.append({
                             "name": name,
                             "type": ptype,
@@ -504,7 +518,6 @@ class Handler(BaseHTTPRequestHandler):
                         })
             except Exception:
                 pass
-            state = _read_state()
             self._json({
                 "ok": True,
                 "online": online,
@@ -512,6 +525,7 @@ class Handler(BaseHTTPRequestHandler):
                 "mixed_port": configs.get("mixed-port", 7890),
                 "providers": providers,
                 "node_provider_map": node_provider_map,
+                "delay_cache": delay_cache,
                 "custom_rules": state.get("custom_rules") or [],
                 "groups": groups,
                 "nodes": all_nodes[:200],
@@ -580,8 +594,11 @@ class Handler(BaseHTTPRequestHandler):
                         f"/proxies/{enc}/delay?timeout=3500&url=https://www.gstatic.com/generate_204",
                         timeout=6.0,
                     )
-                    return self._json({"ok": True, "name": name, "delay": int(r.get("delay") or 0), "error": ""})
+                    d = int(r.get("delay") or 0)
+                    _save_delay_cache({name: d})
+                    return self._json({"ok": True, "name": name, "delay": d, "error": ""})
                 except Exception as exc:
+                    _save_delay_cache({name: -1})
                     return self._json({"ok": True, "name": name, "delay": -1, "error": _classify_delay_error(exc)})
 
             if path == "/api/group/delay":
@@ -594,7 +611,9 @@ class Handler(BaseHTTPRequestHandler):
                     f"/group/{enc}/delay?timeout=3500&url=https://www.gstatic.com/generate_204",
                     timeout=12.0,
                 )
-                return self._json({"ok": True, "group": group, "delays": res if isinstance(res, dict) else {}})
+                delays = res if isinstance(res, dict) else {}
+                _save_delay_cache({k: int(v) for k, v in delays.items() if isinstance(v, (int, float))})
+                return self._json({"ok": True, "group": group, "delays": delays})
 
             if path == "/api/test-all":
                 px = (_mihomo_req("GET", "/proxies", timeout=5.0) or {}).get("proxies") or {}
@@ -620,6 +639,7 @@ class Handler(BaseHTTPRequestHandler):
                     for fut in as_completed([ex.submit(_probe, n) for n in targets]):
                         n, info = fut.result()
                         results[n] = info
+                _save_delay_cache({k: v["delay"] for k, v in results.items()})
                 return self._json({"ok": True, "results": results})
 
             if path == "/api/providers/add":

@@ -73,8 +73,8 @@
   .sub-main { min-width: 0; flex: 1; }
   .sub-name { font-weight: 700; font-size: 13px; display: flex; align-items: center; gap: 8px; }
   .badge {
-    font-size: 10.5px; padding: 1px 7px; border-radius: 999px;
-    background: var(--primary); color: #fff; font-weight: 600;
+    font-size: 10px; padding: 1px 6px; border-radius: 999px;
+    background: var(--primary); color: #fff; font-weight: 600; flex-shrink: 0; white-space: nowrap;
   }
   .badge-off { background: #e2e8f0; color: #475569; }
   .badge-prov {
@@ -369,6 +369,12 @@ let editingRuleIdx = -1;
 let editingSubName = '';
 let expandedGroups = new Set();
 let groupDelays = {};
+let delayCache = {};
+try { delayCache = JSON.parse(localStorage.getItem('mp_delay_cache') || '{}') || {}; } catch (e) {}
+function saveDelayCache(updates) {
+  Object.assign(delayCache, updates || {});
+  try { localStorage.setItem('mp_delay_cache', JSON.stringify(delayCache)); } catch (e) {}
+}
 let groupFilters = {};
 let liveRates = {};
 let sortByDelay = localStorage.getItem('mp_sort_delay') === '1';
@@ -476,6 +482,10 @@ async function refreshAll() {
   const res = await api('/api/state');
   if (!res.ok) return toast('读取状态失败');
   STATE = res;
+  if (res.delay_cache) {
+    delayCache = { ...delayCache, ...res.delay_cache };
+    try { localStorage.setItem('mp_delay_cache', JSON.stringify(delayCache)); } catch (e) {}
+  }
   document.getElementById('proxyAddr').textContent = `${location.hostname}:${res.mixed_port || 7890}`;
   document.getElementById('statusText').textContent = res.online
     ? `Mihomo 在线 · ${modeLabel(res.mode)}`
@@ -573,7 +583,11 @@ function renderGroups(list) {
     const lastProv = map[lastNode] || '';
     const chainText = chain.join(' → ') + (lastProv ? ` [${lastProv}]` : '');
     const gd = groupDelays[g.name] || {};
-    const getDelay = (p) => (gd[p] !== undefined ? gd[p] : nodeDelayMap[p]);
+    const getDelay = (p) => {
+      if (gd[p] !== undefined && gd[p] !== null) return gd[p];
+      if (nodeDelayMap[p] !== undefined && nodeDelayMap[p] !== null) return nodeDelayMap[p];
+      return delayCache[p];
+    };
 
     let okCnt = 0, warnCnt = 0, badCnt = 0, naCnt = 0;
     for (const p of all) {
@@ -647,9 +661,10 @@ function renderGroups(list) {
     return `
     <div class="grp-card ${isManual ? 'manual' : ''} ${isOpen ? 'expanded' : ''}">
       <div class="grp-head" onclick="toggleGroupCard('${esc(g.name)}')">
-        <div style="display:flex;align-items:center;min-width:0;flex:1">
-          <div class="grp-name" title="点击展开/折叠节点网格">${esc(g.name)}${isManual ? ' <span class="badge" style="margin-left:4px">全局</span>' : ''}</div>
-          <span class="grp-meta">${esc(g.type || '')} · ${aliveCnt}/${all.length}</span>
+        <div style="display:flex;align-items:center;min-width:0;flex:1;gap:4px">
+          <div class="grp-name" style="flex-shrink:0" title="点击展开/折叠节点网格">${esc(g.name)}</div>
+          ${isManual ? '<span class="badge">全局</span>' : ''}
+          <span class="grp-meta" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${aliveCnt}/${all.length}</span>
         </div>
         <div style="display:flex;align-items:center;gap:6px;flex-shrink:0">
           ${isOpen ? `<input class="grp-search" id="gs-${esc(encodeURIComponent(g.name))}" placeholder="搜节点/机场..." value="${esc(groupFilters[g.name] || '')}" onclick="event.stopPropagation()" oninput="setGroupFilter('${esc(g.name)}', this.value)" />` : ''}
@@ -691,6 +706,7 @@ async function testSingleNode(group, name, ev) {
   if (r.ok) {
     if (!groupDelays[group]) groupDelays[group] = {};
     groupDelays[group][name] = r.delay;
+    saveDelayCache({ [name]: r.delay });
     STATE.nodes = (STATE.nodes || []).map(n => n.name === name ? { ...n, delay: r.delay, error: r.error } : n);
     renderGroups(STATE.groups || []);
     renderNodes(STATE.nodes || []);
@@ -704,6 +720,7 @@ async function testGroup(name, ev) {
   const r = await api('/api/group/delay', { group: name });
   if (r.ok) {
     groupDelays[name] = r.delays || {};
+    saveDelayCache(groupDelays[name]);
     STATE.nodes = (STATE.nodes || []).map(n => {
       const d = groupDelays[name][n.name];
       return d !== undefined ? { ...n, delay: d } : n;
@@ -854,6 +871,9 @@ async function testAllNodes() {
   const r = await api('/api/test-all', {});
   if (r.ok) {
     const map = r.results || {};
+    const dcUp = {};
+    for (const [k, v] of Object.entries(map)) dcUp[k] = v.delay;
+    saveDelayCache(dcUp);
     STATE.nodes = (STATE.nodes || []).map(n => {
       const info = map[n.name];
       return info ? { ...n, delay: info.delay, error: info.error } : n;
