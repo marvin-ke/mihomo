@@ -751,15 +751,12 @@ class Handler(BaseHTTPRequestHandler):
                 enc = urllib.parse.quote(name, safe="")
                 _mihomo_req("PUT", f"/providers/proxies/{enc}", timeout=30.0)
                 _restore_selections(selections)
-                reset_day = int(body.get("reset_day") or 0)
-                if reset_day < 0 or reset_day > 31:
-                    reset_day = 0
                 state = _read_state()
-                state.setdefault("provider_meta", {})[name] = {
-                    "updated_at": datetime.now().strftime("%Y/%m/%d %H:%M:%S"),
-                    "status": "成功",
-                    "reset_day": reset_day,
-                }
+                pm = state.setdefault("provider_meta", {})
+                m = dict(pm.get(name) or {})
+                m["updated_at"] = datetime.now().strftime("%Y/%m/%d %H:%M:%S")
+                m["status"] = "成功"
+                pm[name] = m
                 _write_state(state)
                 return self._json({"ok": True})
 
