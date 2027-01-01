@@ -867,7 +867,7 @@ async function fetchLogs() {
   box.scrollTop = box.scrollHeight;
 }
 async function testAllNodes() {
-  toast('正在并发检测节点延迟（最多 8 并发）...');
+  toast('正在高速测速（32 并发）...');
   const r = await api('/api/test-all', {});
   if (r.ok) {
     const map = r.results || {};

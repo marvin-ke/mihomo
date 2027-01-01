@@ -591,8 +591,8 @@ class Handler(BaseHTTPRequestHandler):
                     enc = urllib.parse.quote(name, safe="")
                     r = _mihomo_req(
                         "GET",
-                        f"/proxies/{enc}/delay?timeout=3500&url=https://www.gstatic.com/generate_204",
-                        timeout=6.0,
+                        f"/proxies/{enc}/delay?timeout=2500&url=https://www.gstatic.com/generate_204",
+                        timeout=4.0,
                     )
                     d = int(r.get("delay") or 0)
                     _save_delay_cache({name: d})
@@ -608,8 +608,8 @@ class Handler(BaseHTTPRequestHandler):
                 enc = urllib.parse.quote(group, safe="")
                 res = _mihomo_req(
                     "GET",
-                    f"/group/{enc}/delay?timeout=3500&url=https://www.gstatic.com/generate_204",
-                    timeout=12.0,
+                    f"/group/{enc}/delay?timeout=2500&url=https://www.gstatic.com/generate_204",
+                    timeout=8.0,
                 )
                 delays = res if isinstance(res, dict) else {}
                 _save_delay_cache({k: int(v) for k, v in delays.items() if isinstance(v, (int, float))})
@@ -627,15 +627,15 @@ class Handler(BaseHTTPRequestHandler):
                         enc = urllib.parse.quote(n, safe="")
                         r = _mihomo_req(
                             "GET",
-                            f"/proxies/{enc}/delay?timeout=3500&url=https://www.gstatic.com/generate_204",
-                            timeout=5.0,
+                            f"/proxies/{enc}/delay?timeout=2500&url=https://www.gstatic.com/generate_204",
+                            timeout=3.8,
                         )
                         return n, {"delay": int(r.get("delay") or 0), "error": ""}
                     except Exception as exc:
                         return n, {"delay": -1, "error": _classify_delay_error(exc)}
 
                 results: Dict[str, Dict[str, Any]] = {}
-                with ThreadPoolExecutor(max_workers=8) as ex:
+                with ThreadPoolExecutor(max_workers=32) as ex:
                     for fut in as_completed([ex.submit(_probe, n) for n in targets]):
                         n, info = fut.result()
                         results[n] = info
