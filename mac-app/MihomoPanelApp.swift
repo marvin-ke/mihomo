@@ -748,6 +748,66 @@ struct MenuContentView: View {
     }
 }
 
+// MARK: - Menu Bar Icon
+
+func makeMenuBarIcon(online: Bool) -> NSImage {
+    let size = NSSize(width: 18, height: 18)
+    let img = NSImage(size: size, flipped: false) { rect in
+        // Minimalist geometric cat silhouette (matches Option A app icon)
+        let body = NSBezierPath()
+        body.move(to: NSPoint(x: 2.2, y: 15.6))   // left ear tip
+        body.line(to: NSPoint(x: 6.1, y: 12.6))   // left ear inner base
+        body.line(to: NSPoint(x: 11.9, y: 12.6))  // right ear inner base
+        body.line(to: NSPoint(x: 15.8, y: 15.6))  // right ear tip
+        body.line(to: NSPoint(x: 15.8, y: 7.4))   // right cheek
+        body.curve(
+            to: NSPoint(x: 9.0, y: 2.2),
+            controlPoint1: NSPoint(x: 15.8, y: 4.1),
+            controlPoint2: NSPoint(x: 12.6, y: 2.2)
+        )
+        body.curve(
+            to: NSPoint(x: 2.2, y: 7.4),
+            controlPoint1: NSPoint(x: 5.4, y: 2.2),
+            controlPoint2: NSPoint(x: 2.2, y: 4.1)
+        )
+        body.close()
+
+        // Punch out sleek eye slits + small nose chevron using even-odd fill
+        let leftEye = NSBezierPath()
+        leftEye.move(to: NSPoint(x: 5.2, y: 9.2))
+        leftEye.line(to: NSPoint(x: 7.7, y: 8.3))
+        leftEye.line(to: NSPoint(x: 7.3, y: 7.3))
+        leftEye.line(to: NSPoint(x: 4.9, y: 8.2))
+        leftEye.close()
+        body.append(leftEye)
+
+        let rightEye = NSBezierPath()
+        rightEye.move(to: NSPoint(x: 12.8, y: 9.2))
+        rightEye.line(to: NSPoint(x: 10.3, y: 8.3))
+        rightEye.line(to: NSPoint(x: 10.7, y: 7.3))
+        rightEye.line(to: NSPoint(x: 13.1, y: 8.2))
+        rightEye.close()
+        body.append(rightEye)
+
+        let chevron = NSBezierPath()
+        chevron.move(to: NSPoint(x: 7.8, y: 4.9))
+        chevron.line(to: NSPoint(x: 9.0, y: 6.1))
+        chevron.line(to: NSPoint(x: 10.2, y: 4.9))
+        chevron.line(to: NSPoint(x: 9.6, y: 4.4))
+        chevron.line(to: NSPoint(x: 9.0, y: 5.0))
+        chevron.line(to: NSPoint(x: 8.4, y: 4.4))
+        chevron.close()
+        body.append(chevron)
+
+        body.windingRule = .evenOdd
+        (online ? NSColor.black : NSColor.black.withAlphaComponent(0.42)).setFill()
+        body.fill()
+        return true
+    }
+    img.isTemplate = true
+    return img
+}
+
 // MARK: - App Entry
 
 @main
@@ -759,7 +819,7 @@ struct MihomoPanelApp: App {
             MenuContentView(store: store)
         } label: {
             HStack(spacing: 4) {
-                Image(systemName: store.online ? "dot.radiowaves.left.and.right" : "exclamationmark.triangle")
+                Image(nsImage: makeMenuBarIcon(online: store.online))
                 Text(store.menuBarSpeedText)
                     .font(.system(size: 11, design: .monospaced))
             }
