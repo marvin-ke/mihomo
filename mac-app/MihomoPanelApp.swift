@@ -520,7 +520,7 @@ struct MenuContentView: View {
     }
 
     private var providersQuotaSection: some View {
-        VStack(spacing: 5) {
+        VStack(spacing: 10) {
             ForEach(providersWithQuota) { p in
                 let sub = p.subscription_info!
                 let total = max(1, sub.total ?? 0)
@@ -530,39 +530,39 @@ struct MenuContentView: View {
                     ? Color(red: 0.62, green: 0.91, blue: 0.55)
                     : (ratio > 0.15 ? .orange : .red)
 
-                VStack(spacing: 3) {
+                VStack(spacing: 6) {
                     HStack(spacing: 6) {
                         Text(p.name)
-                            .font(.system(size: 10.5, weight: .medium))
+                            .font(.system(size: 11, weight: .semibold))
                             .lineLimit(1)
                         if let exp = formatExpireDate(sub.expire) {
-                            Text(exp)
-                                .font(.system(size: 9, design: .monospaced))
+                            Text("到期 \(exp)")
+                                .font(.system(size: 9.5, design: .monospaced))
                                 .foregroundColor(.secondary)
                         }
                         Spacer()
                         Text("剩 \(formatBytesGB(remain))")
-                            .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                            .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
                             .foregroundColor(barColor)
                         Text("/ \(formatBytesGB(total))")
-                            .font(.system(size: 9.5, design: .monospaced))
+                            .font(.system(size: 10, design: .monospaced))
                             .foregroundColor(.secondary)
                     }
                     GeometryReader { geo in
                         ZStack(alignment: .leading) {
-                            RoundedRectangle(cornerRadius: 2)
+                            RoundedRectangle(cornerRadius: 2.5)
                                 .fill(Color.white.opacity(0.09))
-                            RoundedRectangle(cornerRadius: 2)
+                            RoundedRectangle(cornerRadius: 2.5)
                                 .fill(barColor)
                                 .frame(width: geo.size.width * ratio)
                         }
                     }
-                    .frame(height: 3.5)
+                    .frame(height: 4.5)
                 }
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 7)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
         .background(Color.black.opacity(0.10))
     }
 
