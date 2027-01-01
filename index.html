@@ -698,7 +698,7 @@ function renderQuotaCards(list) {
       <div class="quota-card">
         <div class="quota-top">
           <div class="quota-name">${esc(s.name)}</div>
-          ${exp ? `<div class="quota-exp">重置/到期 ${exp}</div>` : ''}
+          ${exp ? `<div class="quota-exp">到期 ${exp}</div>` : ''}
         </div>
         <div class="quota-nums">
           <span style="color:${color};font-weight:700">剩 ${fmtQuota(remain)}</span>
@@ -717,7 +717,7 @@ function renderSubs(list) {
     const autoTxt = s.auto_refresh && hrs ? `每 ${hrs} 小时` : '未启用';
     const q = s.subscription_info;
     const quotaTxt = (q && Number(q.total || 0) > 0)
-      ? ` · 剩余 <strong style="color:var(--accent)">${fmtQuota(q.remain ?? (q.total - (q.used || 0)))}</strong> / ${fmtQuota(q.total)}${fmtExpire(q.expire) ? `（重置/到期 ${fmtExpire(q.expire)}）` : ''}`
+      ? ` · 剩余 <strong style="color:var(--accent)">${fmtQuota(q.remain ?? (q.total - (q.used || 0)))}</strong> / ${fmtQuota(q.total)}${fmtExpire(q.expire) ? `（到期 ${fmtExpire(q.expire)}）` : ''}`
       : '';
     return `
     <div class="sub-item ${s.enabled ? 'enabled' : ''}">
