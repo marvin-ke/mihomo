@@ -2,8 +2,6 @@
 
 超轻量的 **Mihomo (Clash.Meta) / ShellCrash** 本地 Web 管理面板，零 Node / Flask 依赖，仅需 **Python 3 + PyYAML**（Alpine Linux 运行内存仅占十几 MB）。
 
-默认采用 **`dim` 深灰蓝主题**（支持一键切换 **暖白浅色主题**），左侧可收起导航栏，兼容保留原有 `zashboard`（`9999/ui/`）与代理端口（`7890`）。
-
 ## 界面预览
 
 ### 深色主题（默认 `dim`，左侧可收起菜单）
