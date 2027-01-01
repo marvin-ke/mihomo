@@ -2,7 +2,7 @@
 set -e
 
 INSTALL_DIR="/opt/mihomo-panel"
-REPO_RAW="https://raw.githubusercontent.com/marvin-ke/mihomo/main"
+REPO_RAW="https://raw.githubusercontent.com/marvin-ke/mihomo-panel/main"
 
 echo "Installing dependencies..."
 if command -v apk >/dev/null 2>&1; then

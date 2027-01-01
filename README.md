@@ -1,10 +1,10 @@
-# Mihomo Local Proxy Panel
+# mihomo-panel
 
 超轻量的 **Mihomo (Clash.Meta) / ShellCrash** 本地 Web 管理面板，零 Node / Flask 依赖，仅需 **Python 3 + PyYAML**（Alpine Linux 运行内存仅占十几 MB）。
 
 ## 界面预览
 
-![Mihomo Local Proxy Panel](docs/preview-dim.png)
+![mihomo-panel](docs/preview-dim.png)
 
 ## 目录结构
 
@@ -149,8 +149,8 @@ service shellcrash status
 **在容器内直接安装（推荐）：**
 
 ```sh
-git clone https://github.com/marvin-ke/mihomo.git
-cd mihomo
+git clone https://github.com/marvin-ke/mihomo-panel.git
+cd mihomo-panel
 chmod +x install.sh && ./install.sh
 ```
 
@@ -159,13 +159,13 @@ chmod +x install.sh && ./install.sh
 1. 在自己电脑终端执行：
    - **macOS / Linux**：
      ```bash
-     git clone https://github.com/marvin-ke/mihomo.git
-     scp mihomo/app.py mihomo/index.html mihomo/install.sh root@<PVE_IP>:/tmp/
+     git clone https://github.com/marvin-ke/mihomo-panel.git
+     scp mihomo-panel/app.py mihomo-panel/index.html mihomo-panel/install.sh root@<PVE_IP>:/tmp/
      ```
    - **Windows PowerShell**：
      ```powershell
-     git clone https://github.com/marvin-ke/mihomo.git
-     scp .\mihomo\app.py .\mihomo\index.html .\mihomo\install.sh root@<PVE_IP>:/tmp/
+     git clone https://github.com/marvin-ke/mihomo-panel.git
+     scp .\mihomo-panel\app.py .\mihomo-panel\index.html .\mihomo-panel\install.sh root@<PVE_IP>:/tmp/
      ```
 2. 在 **PVE 宿主机 Shell** 执行：
    ```bash
@@ -189,7 +189,7 @@ chmod +x install.sh && ./install.sh
 
 ```sh
 # 容器内更新面板
-cd /root/mihomo && git pull && ./install.sh
+cd /root/mihomo-panel && git pull && ./install.sh
 
 # 查看状态 / 重启 / 看日志（Alpine OpenRC）
 service mihomo-panel status
