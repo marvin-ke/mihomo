@@ -1,0 +1,307 @@
+# Mihomo 推荐多订阅 + 完整规则集配置示例（不含任何真实订阅链接）
+mixed-port: 7890
+allow-lan: true
+bind-address: "*"
+mode: rule
+log-level: info
+unified-delay: true
+tcp-concurrent: true
+external-controller: 0.0.0.0:9999
+external-ui: ui
+secret: ""
+
+proxy-providers:
+  机场1:
+    type: http
+    url: "https://example.com/sub1"
+    path: ./providers/sub1.yaml
+    interval: 172800
+    health-check:
+      enable: true
+      url: https://www.gstatic.com/generate_204
+      interval: 300
+
+  机场2:
+    type: http
+    url: "https://example.com/sub2"
+    path: ./providers/sub2.yaml
+    interval: 172800
+    health-check:
+      enable: true
+      url: https://www.gstatic.com/generate_204
+      interval: 300
+
+proxy-groups:
+  - name: "手动选择"
+    type: select
+    exclude-filter: "(?i)剩余|到期|套餐|官网|网址|流量|群|重置|订阅|过期|直连"
+    use: [机场1, 机场2]
+    proxies: [DIRECT]
+
+  - name: "节点选择"
+    type: select
+    exclude-filter: "(?i)剩余|到期|套餐|官网|网址|流量|群|重置|订阅|过期|直连"
+    proxies: ["手动选择", "自动优选", "香港节点", "台湾节点", "日本节点", "新加坡节点", "美国节点", "故障转移", DIRECT]
+    use: [机场1, 机场2]
+
+  - name: "自动优选"
+    type: url-test
+    url: https://www.gstatic.com/generate_204
+    interval: 300
+    tolerance: 50
+    exclude-filter: "(?i)剩余|到期|套餐|官网|网址|流量|群|重置|订阅|过期|直连"
+    use: [机场1, 机场2]
+
+  - name: "故障转移"
+    type: fallback
+    url: https://www.gstatic.com/generate_204
+    interval: 300
+    exclude-filter: "(?i)剩余|到期|套餐|官网|网址|流量|群|重置|订阅|过期|直连"
+    use: [机场1, 机场2]
+
+  - name: "AI服务"
+    type: select
+    proxies: ["手动选择", "日本节点", "美国节点", "新加坡节点", "台湾节点", "节点选择"]
+
+  - name: "YouTube"
+    type: select
+    proxies: ["手动选择", "节点选择", "香港节点", "台湾节点", "日本节点", "新加坡节点", "美国节点"]
+
+  - name: "Netflix"
+    type: select
+    proxies: ["手动选择", "节点选择", "香港节点", "台湾节点", "日本节点", "新加坡节点", "美国节点"]
+
+  - name: "Telegram"
+    type: select
+    proxies: ["手动选择", "节点选择", "香港节点", "新加坡节点", "日本节点", "美国节点"]
+
+  - name: "TikTok"
+    type: select
+    proxies: ["手动选择", "节点选择", "日本节点", "新加坡节点", "美国节点", "台湾节点"]
+
+  - name: "PayPal"
+    type: select
+    proxies: ["手动选择", "节点选择", "美国节点", "日本节点", DIRECT]
+
+  - name: "GitHub"
+    type: select
+    proxies: ["手动选择", "节点选择", "香港节点", "日本节点", "新加坡节点", "美国节点", DIRECT]
+
+  - name: "游戏平台"
+    type: select
+    proxies: [DIRECT, "节点选择", "香港节点", "日本节点", "美国节点"]
+
+  - name: "Apple"
+    type: select
+    proxies: [DIRECT, "手动选择", "节点选择", "香港节点", "美国节点"]
+
+  - name: "Microsoft"
+    type: select
+    proxies: [DIRECT, "手动选择", "节点选择", "香港节点", "日本节点", "美国节点"]
+
+  - name: "广告拦截"
+    type: select
+    proxies: [REJECT, DIRECT]
+
+  - name: "香港节点"
+    type: url-test
+    url: https://www.gstatic.com/generate_204
+    interval: 300
+    tolerance: 50
+    filter: "(?i)港|HK|Hong"
+    exclude-filter: "(?i)剩余|到期|套餐|官网|网址|流量|群|重置|直连"
+    use: [机场1, 机场2]
+
+  - name: "台湾节点"
+    type: url-test
+    url: https://www.gstatic.com/generate_204
+    interval: 300
+    tolerance: 50
+    filter: "(?i)台|TW|Taiwan"
+    exclude-filter: "(?i)剩余|到期|套餐|官网|网址|流量|群|重置|直连"
+    use: [机场1, 机场2]
+
+  - name: "日本节点"
+    type: url-test
+    url: https://www.gstatic.com/generate_204
+    interval: 300
+    tolerance: 50
+    filter: "(?i)日|JP|Japan"
+    exclude-filter: "(?i)剩余|到期|套餐|官网|网址|流量|群|重置|直连"
+    use: [机场1, 机场2]
+
+  - name: "新加坡节点"
+    type: url-test
+    url: https://www.gstatic.com/generate_204
+    interval: 300
+    tolerance: 50
+    filter: "(?i)新|狮|SG|Singapore"
+    exclude-filter: "(?i)剩余|到期|套餐|官网|网址|流量|群|重置|直连"
+    use: [机场1, 机场2]
+
+  - name: "美国节点"
+    type: url-test
+    url: https://www.gstatic.com/generate_204
+    interval: 300
+    tolerance: 50
+    filter: "(?i)美|US|United States|America"
+    exclude-filter: "(?i)剩余|到期|套餐|官网|网址|流量|群|重置|直连"
+    use: [机场1, 机场2]
+
+  - name: "漏网之鱼"
+    type: select
+    proxies: ["手动选择", "节点选择", "自动优选", DIRECT]
+
+rule-providers:
+  private:
+    type: http
+    behavior: domain
+    format: mrs
+    url: "https://testingcf.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/private.mrs"
+    path: ./ruleset/private.mrs
+    interval: 86400
+  cn_domain:
+    type: http
+    behavior: domain
+    format: mrs
+    url: "https://testingcf.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/cn.mrs"
+    path: ./ruleset/cn_domain.mrs
+    interval: 86400
+  cn_ip:
+    type: http
+    behavior: ipcidr
+    format: mrs
+    url: "https://testingcf.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geoip/cn.mrs"
+    path: ./ruleset/cn_ip.mrs
+    interval: 86400
+  ads:
+    type: http
+    behavior: domain
+    format: mrs
+    url: "https://testingcf.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/category-ads-all.mrs"
+    path: ./ruleset/ads.mrs
+    interval: 86400
+  openai:
+    type: http
+    behavior: domain
+    format: mrs
+    url: "https://testingcf.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/openai.mrs"
+    path: ./ruleset/openai.mrs
+    interval: 86400
+  anthropic:
+    type: http
+    behavior: domain
+    format: mrs
+    url: "https://testingcf.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/anthropic.mrs"
+    path: ./ruleset/anthropic.mrs
+    interval: 86400
+  youtube:
+    type: http
+    behavior: domain
+    format: mrs
+    url: "https://testingcf.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/youtube.mrs"
+    path: ./ruleset/youtube.mrs
+    interval: 86400
+  netflix:
+    type: http
+    behavior: domain
+    format: mrs
+    url: "https://testingcf.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/netflix.mrs"
+    path: ./ruleset/netflix.mrs
+    interval: 86400
+  telegram_domain:
+    type: http
+    behavior: domain
+    format: mrs
+    url: "https://testingcf.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/telegram.mrs"
+    path: ./ruleset/telegram_domain.mrs
+    interval: 86400
+  telegram_ip:
+    type: http
+    behavior: ipcidr
+    format: mrs
+    url: "https://testingcf.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geoip/telegram.mrs"
+    path: ./ruleset/telegram_ip.mrs
+    interval: 86400
+  tiktok:
+    type: http
+    behavior: domain
+    format: mrs
+    url: "https://testingcf.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/tiktok.mrs"
+    path: ./ruleset/tiktok.mrs
+    interval: 86400
+  paypal:
+    type: http
+    behavior: domain
+    format: mrs
+    url: "https://testingcf.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/paypal.mrs"
+    path: ./ruleset/paypal.mrs
+    interval: 86400
+  steam:
+    type: http
+    behavior: domain
+    format: mrs
+    url: "https://testingcf.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/steam.mrs"
+    path: ./ruleset/steam.mrs
+    interval: 86400
+  github:
+    type: http
+    behavior: domain
+    format: mrs
+    url: "https://testingcf.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/github.mrs"
+    path: ./ruleset/github.mrs
+    interval: 86400
+  apple:
+    type: http
+    behavior: domain
+    format: mrs
+    url: "https://testingcf.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/apple.mrs"
+    path: ./ruleset/apple.mrs
+    interval: 86400
+  microsoft:
+    type: http
+    behavior: domain
+    format: mrs
+    url: "https://testingcf.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/microsoft.mrs"
+    path: ./ruleset/microsoft.mrs
+    interval: 86400
+  google:
+    type: http
+    behavior: domain
+    format: mrs
+    url: "https://testingcf.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/google.mrs"
+    path: ./ruleset/google.mrs
+    interval: 86400
+  geolocation_not_cn:
+    type: http
+    behavior: domain
+    format: mrs
+    url: "https://testingcf.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/geolocation-!cn.mrs"
+    path: ./ruleset/geolocation_not_cn.mrs
+    interval: 86400
+
+rules:
+  - RULE-SET,private,DIRECT
+  - IP-CIDR,192.168.0.0/16,DIRECT,no-resolve
+  - IP-CIDR,10.0.0.0/8,DIRECT,no-resolve
+  - IP-CIDR,172.16.0.0/12,DIRECT,no-resolve
+  - RULE-SET,ads,广告拦截
+  - RULE-SET,openai,AI服务
+  - RULE-SET,anthropic,AI服务
+  - DOMAIN-SUFFIX,gemini.google.com,AI服务
+  - DOMAIN-SUFFIX,aistudio.google.com,AI服务
+  - RULE-SET,youtube,YouTube
+  - RULE-SET,netflix,Netflix
+  - RULE-SET,telegram_domain,Telegram
+  - RULE-SET,telegram_ip,Telegram,no-resolve
+  - RULE-SET,tiktok,TikTok
+  - RULE-SET,paypal,PayPal
+  - RULE-SET,steam,游戏平台
+  - RULE-SET,github,GitHub
+  - RULE-SET,apple,Apple
+  - RULE-SET,microsoft,Microsoft
+  - RULE-SET,google,节点选择
+  - RULE-SET,cn_domain,DIRECT
+  - RULE-SET,geolocation_not_cn,节点选择
+  - RULE-SET,cn_ip,DIRECT,no-resolve
+  - MATCH,漏网之鱼
