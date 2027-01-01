@@ -626,6 +626,7 @@ class Handler(BaseHTTPRequestHandler):
                 name = str(body.get("name") or "").strip()
                 url = str(body.get("url") or "").strip()
                 auto_refresh = bool(body.get("auto_refresh", True))
+                interval_hours = max(1, int(body.get("interval_hours") or 48))
                 if not name or not url:
                     return self._json({"ok": False, "error": "名称和订阅链接不能为空"}, 400)
                 cfg = _load_cfg()
@@ -633,7 +634,7 @@ class Handler(BaseHTTPRequestHandler):
                     "type": "http",
                     "url": url,
                     "path": f"./providers/{name}.yaml",
-                    "interval": 172800 if auto_refresh else 0,
+                    "interval": interval_hours * 3600 if auto_refresh else 0,
                     "health-check": {
                         "enable": True,
                         "url": "https://www.gstatic.com/generate_204",
@@ -657,6 +658,7 @@ class Handler(BaseHTTPRequestHandler):
                 new_name = str(body.get("name") or old_name).strip()
                 url = str(body.get("url") or "").strip()
                 auto_refresh = bool(body.get("auto_refresh", True))
+                interval_hours = max(1, int(body.get("interval_hours") or 48))
                 if not old_name or not new_name or not url:
                     return self._json({"ok": False, "error": "名称和订阅链接不能为空"}, 400)
                 cfg = _load_cfg()
@@ -664,7 +666,7 @@ class Handler(BaseHTTPRequestHandler):
                 active = cfg.setdefault("proxy-providers", {})
                 disabled = state.setdefault("disabled_providers", {})
                 meta = state.setdefault("provider_meta", {})
-                interval = 172800 if auto_refresh else 0
+                interval = interval_hours * 3600 if auto_refresh else 0
 
                 if old_name in active:
                     entry = dict(active.pop(old_name))
@@ -731,13 +733,14 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/providers/auto":
                 name = str(body.get("name") or "").strip()
                 auto_refresh = bool(body.get("auto_refresh", False))
+                interval_hours = max(1, int(body.get("interval_hours") or 48))
                 cfg = _load_cfg()
                 state = _read_state()
                 if name in (cfg.get("proxy-providers") or {}):
-                    cfg["proxy-providers"][name]["interval"] = 172800 if auto_refresh else 0
+                    cfg["proxy-providers"][name]["interval"] = interval_hours * 3600 if auto_refresh else 0
                     _save_cfg(cfg, reload_core=True)
                 elif name in (state.get("disabled_providers") or {}):
-                    state["disabled_providers"][name]["interval"] = 172800 if auto_refresh else 0
+                    state["disabled_providers"][name]["interval"] = interval_hours * 3600 if auto_refresh else 0
                     _write_state(state)
                 return self._json({"ok": True})
 
