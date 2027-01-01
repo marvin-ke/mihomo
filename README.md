@@ -207,6 +207,27 @@ chmod +x install.sh && ./install.sh
 
 ---
 
+## macOS 菜单栏客户端（可选）
+
+仓库内置原生 Swift / SwiftUI 轻量菜单栏小工具 `mac-app/`（零第三方依赖，约 `720 KB`），默认 `dim` 深灰蓝主题，支持：
+- 顶部菜单栏实时显示下行速率与在线状态
+- 实时查看连接数 / 上下行速率 / 内存
+- 一键切换 `规则模式` / `全局代理` / `全部直连`
+- 策略组展开快切节点、追踪末端节点真实延迟、点击延迟数字单测当前节点
+- 一键打开完整 Web 面板与 `zashboard`（`9999/ui/`）
+
+在 Apple Silicon macOS 上一键编译安装：
+
+```bash
+cd mac-app
+chmod +x build.sh && ./build.sh
+pkill -x MihomoPanel 2>/dev/null; rm -rf /Applications/MihomoPanel.app && cp -r build/MihomoPanel.app /Applications/ && open /Applications/MihomoPanel.app
+```
+
+> 首次打开后点右上角齿轮可修改面板地址（默认 `http://10.0.0.205:9988`）。
+
+---
+
 ## 日常更新与维护
 
 ```sh
