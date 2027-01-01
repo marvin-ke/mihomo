@@ -434,6 +434,7 @@ def _provider_data() -> Tuple[List[Dict[str, Any]], Dict[str, str]]:
             "enabled": True,
             "auto_refresh": interval > 0,
             "interval": interval,
+            "reset_day": int(m.get("reset_day") or 0),
             "updated_at": li.get("updatedAt") or m.get("updated_at") or "",
             "node_count": len(li.get("proxies") or []),
             "status": m.get("status", "成功" if li.get("proxies") else "待刷新"),
@@ -450,6 +451,7 @@ def _provider_data() -> Tuple[List[Dict[str, Any]], Dict[str, str]]:
             "enabled": False,
             "auto_refresh": interval > 0,
             "interval": interval,
+            "reset_day": int(m.get("reset_day") or 0),
             "updated_at": m.get("updated_at") or "",
             "node_count": 0,
             "status": "已停用",
@@ -683,10 +685,14 @@ class Handler(BaseHTTPRequestHandler):
                     if isinstance(grp, dict) and "use" in grp and name not in grp["use"]:
                         grp["use"].append(name)
                 _save_cfg(cfg, reload_core=True)
+                reset_day = int(body.get("reset_day") or 0)
+                if reset_day < 0 or reset_day > 31:
+                    reset_day = 0
                 state = _read_state()
                 state.setdefault("provider_meta", {})[name] = {
                     "updated_at": datetime.now().strftime("%Y/%m/%d %H:%M:%S"),
                     "status": "成功",
+                    "reset_day": reset_day,
                 }
                 _write_state(state)
                 return self._json({"ok": True})
@@ -729,6 +735,12 @@ class Handler(BaseHTTPRequestHandler):
                 m = meta.pop(old_name, {})
                 m["updated_at"] = datetime.now().strftime("%Y/%m/%d %H:%M:%S")
                 m["status"] = "已更新链接"
+                if "reset_day" in body:
+                    try:
+                        rd = int(body.get("reset_day") or 0)
+                        m["reset_day"] = rd if 1 <= rd <= 31 else 0
+                    except Exception:
+                        pass
                 meta[new_name] = m
                 _write_state(state)
                 return self._json({"ok": True})
@@ -739,10 +751,14 @@ class Handler(BaseHTTPRequestHandler):
                 enc = urllib.parse.quote(name, safe="")
                 _mihomo_req("PUT", f"/providers/proxies/{enc}", timeout=30.0)
                 _restore_selections(selections)
+                reset_day = int(body.get("reset_day") or 0)
+                if reset_day < 0 or reset_day > 31:
+                    reset_day = 0
                 state = _read_state()
                 state.setdefault("provider_meta", {})[name] = {
                     "updated_at": datetime.now().strftime("%Y/%m/%d %H:%M:%S"),
                     "status": "成功",
+                    "reset_day": reset_day,
                 }
                 _write_state(state)
                 return self._json({"ok": True})

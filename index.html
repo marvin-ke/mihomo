@@ -1225,6 +1225,8 @@
       <div class="field"><label><input type="checkbox" id="subAuto" checked /> 开启自动刷新</label></div>
       <div class="field"><label>自动刷新间隔（小时）</label><input class="input" type="number" id="subIntervalHours" min="1"
           max="720" value="48" placeholder="例如 24 / 48" /></div>
+      <div class="field"><label>流量重置日（每月几号，留空不显示）</label><input class="input" type="number" id="subResetDay" min="1"
+          max="31" placeholder="例如 15" /></div>
       <div style="display:flex;justify-content:flex-end;gap:8px">
         <button class="btn" onclick="closeModals()">取消</button>
         <button class="btn btn-primary" onclick="submitSub()">保存并启用</button>
@@ -1470,11 +1472,16 @@
         const pct = Math.min(100, Math.max(0, (remain / total) * 100));
         const color = pct > 35 ? 'var(--primary)' : (pct > 15 ? 'var(--accent-2)' : 'var(--danger)');
         const exp = fmtExpire(q.expire);
+        const rd = Number(s.reset_day || 0);
+        const badgeParts = [];
+        if (rd >= 1 && rd <= 31) badgeParts.push(`每月${rd}日重置`);
+        if (exp) badgeParts.push(`到期 ${exp}`);
+        const badgeTxt = badgeParts.join(' · ');
         return `
       <div class="quota-card">
         <div class="quota-left">
           <div class="quota-name">${esc(s.name)}</div>
-          ${exp ? `<div class="quota-exp">到期 ${exp}</div>` : ''}
+          ${badgeTxt ? `<div class="quota-exp">${badgeTxt}</div>` : ''}
         </div>
         <div class="quota-bar"><div class="quota-fill" style="width:${pct.toFixed(1)}%;background:${color}"></div></div>
         <div class="quota-nums">
@@ -1493,8 +1500,12 @@
         const hrs = s.interval > 0 ? Math.max(1, Math.round(s.interval / 3600)) : 0;
         const autoTxt = s.auto_refresh && hrs ? `每 ${hrs} 小时` : '未启用';
         const q = s.subscription_info;
+        const rd = Number(s.reset_day || 0);
+        const metaParts = [];
+        if (rd >= 1 && rd <= 31) metaParts.push(`每月${rd}日重置`);
+        if (q && fmtExpire(q.expire)) metaParts.push(`到期 ${fmtExpire(q.expire)}`);
         const quotaTxt = (q && Number(q.total || 0) > 0)
-          ? ` · 剩余 <strong style="color:var(--primary)">${fmtQuota(q.remain ?? (q.total - (q.used || 0)))}</strong> / ${fmtQuota(q.total)}${fmtExpire(q.expire) ? `（到期 ${fmtExpire(q.expire)}）` : ''}`
+          ? ` · 剩余 <strong style="color:var(--primary)">${fmtQuota(q.remain ?? (q.total - (q.used || 0)))}</strong> / ${fmtQuota(q.total)}${metaParts.length ? `（${metaParts.join(' · ')}）` : ''}`
           : '';
         return `
     <div class="sub-item ${s.enabled ? 'enabled' : ''}">
@@ -1737,6 +1748,7 @@
       document.getElementById('subUrl').value = '';
       document.getElementById('subAuto').checked = true;
       document.getElementById('subIntervalHours').value = '48';
+      document.getElementById('subResetDay').value = '';
       document.getElementById('subModal').classList.add('open');
     }
     function editSub(name) {
@@ -1748,15 +1760,18 @@
       document.getElementById('subUrl').value = s.url || '';
       document.getElementById('subAuto').checked = Boolean(s.auto_refresh);
       document.getElementById('subIntervalHours').value = String(s.interval > 0 ? Math.max(1, Math.round(s.interval / 3600)) : 48);
+      document.getElementById('subResetDay').value = (Number(s.reset_day || 0) >= 1 && Number(s.reset_day || 0) <= 31) ? String(s.reset_day) : '';
       document.getElementById('subModal').classList.add('open');
     }
     async function submitSub() {
       const hrs = Math.max(1, parseInt(document.getElementById('subIntervalHours').value || '48', 10) || 48);
+      const rdRaw = parseInt(document.getElementById('subResetDay').value || '0', 10);
       const payload = {
         name: document.getElementById('subName').value.trim(),
         url: document.getElementById('subUrl').value.trim(),
         auto_refresh: document.getElementById('subAuto').checked,
         interval_hours: hrs,
+        reset_day: (rdRaw >= 1 && rdRaw <= 31) ? rdRaw : 0,
       };
       const endpoint = editingSubName ? '/api/providers/edit' : '/api/providers/add';
       if (editingSubName) payload.old_name = editingSubName;

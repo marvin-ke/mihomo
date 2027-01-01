@@ -16,6 +16,7 @@ struct ProviderInfo: Decodable, Identifiable, Equatable {
     var id: String { name }
     let name: String
     let enabled: Bool?
+    let reset_day: Int?
     let node_count: Int?
     let status: String?
     let subscription_info: SubscriptionInfo?
@@ -535,7 +536,11 @@ struct MenuContentView: View {
                         Text(p.name)
                             .font(.system(size: 11, weight: .semibold))
                             .lineLimit(1)
-                        if let exp = formatExpireDate(sub.expire) {
+                        if let rd = p.reset_day, rd >= 1 && rd <= 31 {
+                            Text("每月\(rd)日重置")
+                                .font(.system(size: 9.5, design: .monospaced))
+                                .foregroundColor(.secondary)
+                        } else if let exp = formatExpireDate(sub.expire) {
                             Text("到期 \(exp)")
                                 .font(.system(size: 9.5, design: .monospaced))
                                 .foregroundColor(.secondary)
