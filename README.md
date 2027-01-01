@@ -216,7 +216,15 @@ chmod +x install.sh && ./install.sh
 - 策略组展开快切节点、追踪末端节点真实延迟、点击延迟数字单测当前节点
 - 一键打开完整 Web 面板与 `zashboard`（`9999/ui/`）
 
-在 Apple Silicon macOS 上一键编译安装：
+**直接下载预编译包（推荐，免编译）：**
+
+- 下载 [`mac-app/MihomoPanel-macOS-arm64.zip`](mac-app/MihomoPanel-macOS-arm64.zip)（约 `1.7 MB`，适用 Apple Silicon `macOS 13+`）
+- 解压后将 `MihomoPanel.app` 拖进「应用程序」目录；若首次打开提示“无法验证开发者”，在终端执行：
+  ```bash
+  xattr -cr /Applications/MihomoPanel.app && open /Applications/MihomoPanel.app
+  ```
+
+**或在 Apple Silicon macOS 上从源码一键编译安装：**
 
 ```bash
 cd mac-app
