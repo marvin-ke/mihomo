@@ -742,7 +742,6 @@ function renderGroups(list) {
       <div class="grp-head" onclick="toggleGroupCard('${esc(g.name)}')">
         <div style="display:flex;align-items:center;min-width:0;flex:1;gap:4px">
           <div class="grp-name" style="flex-shrink:0" title="点击展开/折叠节点网格">${esc(g.name)}</div>
-          ${isManual ? '<span class="badge">全局</span>' : ''}
           <span class="grp-meta" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${aliveCnt}/${all.length}</span>
         </div>
         <div style="display:flex;align-items:center;gap:6px;flex-shrink:0">
