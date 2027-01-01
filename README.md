@@ -218,7 +218,7 @@ chmod +x install.sh && ./install.sh
 
 **直接下载预编译包（推荐，免编译）：**
 
-- 下载 [`mac-app/MihomoPanel-macOS-arm64.zip`](mac-app/MihomoPanel-macOS-arm64.zip)（约 `1.7 MB`，适用 Apple Silicon `macOS 13+`）
+- 下载 [`MihomoPanel-macOS-arm64.zip`（Releases 最新版）](https://github.com/marvin-ke/mihomo-panel/releases/latest/download/MihomoPanel-macOS-arm64.zip)（约 `1.7 MB`，适用 Apple Silicon `macOS 13+`）
 - 解压后将 `MihomoPanel.app` 拖进「应用程序」目录；若首次打开提示“无法验证开发者”，在终端执行：
   ```bash
   xattr -cr /Applications/MihomoPanel.app && open /Applications/MihomoPanel.app
