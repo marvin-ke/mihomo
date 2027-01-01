@@ -3,12 +3,31 @@ import AppKit
 
 // MARK: - Models
 
+struct SubscriptionInfo: Decodable, Equatable {
+    let upload: Double?
+    let download: Double?
+    let used: Double?
+    let total: Double?
+    let remain: Double?
+    let expire: Double?
+}
+
+struct ProviderInfo: Decodable, Identifiable, Equatable {
+    var id: String { name }
+    let name: String
+    let enabled: Bool?
+    let node_count: Int?
+    let status: String?
+    let subscription_info: SubscriptionInfo?
+}
+
 struct PanelState: Decodable {
     let ok: Bool?
     let online: Bool
     let mode: String
     let mixed_port: Int?
     let delay_cache: [String: Int]?
+    let providers: [ProviderInfo]?
     let groups: [ProxyGroup]
     let nodes: [ProxyNode]?
 }
@@ -61,6 +80,7 @@ final class MihomoStore: ObservableObject {
     @Published var online = false
     @Published var mode = "rule"
     @Published var groups: [ProxyGroup] = []
+    @Published var providers: [ProviderInfo] = []
     @Published var nodeMap: [String: ProxyNode] = [:]
     @Published var delayCache: [String: Int] = [:]
     @Published var stats = LiveStats(
@@ -183,6 +203,7 @@ final class MihomoStore: ObservableObject {
                 map[n.name] = n
             }
             self.nodeMap = map
+            self.providers = decoded.providers ?? []
             self.delayCache = decoded.delay_cache ?? [:]
         } catch {
             self.online = false
@@ -329,6 +350,20 @@ func formatCompactRate(_ bps: Double) -> String {
     return String(format: "%.1fM", bps / (1024 * 1024))
 }
 
+func formatBytesGB(_ bytes: Double) -> String {
+    let gb = bytes / (1024 * 1024 * 1024)
+    if gb >= 1000 { return String(format: "%.2f TB", gb / 1024) }
+    if gb >= 10 { return String(format: "%.1f GB", gb) }
+    return String(format: "%.2f GB", gb)
+}
+
+func formatExpireDate(_ ts: Double?) -> String? {
+    guard let ts = ts, ts > 0 else { return nil }
+    let df = DateFormatter()
+    df.dateFormat = "yyyy-MM-dd"
+    return df.string(from: Date(timeIntervalSince1970: ts))
+}
+
 func formatMemory(_ bytes: Double) -> String {
     let mb = bytes / (1024 * 1024)
     return String(format: "%.1f MB", mb)
@@ -366,6 +401,11 @@ struct MenuContentView: View {
 
             statsBar
             Divider().opacity(0.4)
+
+            if !providersWithQuota.isEmpty {
+                providersQuotaSection
+                Divider().opacity(0.4)
+            }
 
             modeSelector
             Divider().opacity(0.4)
@@ -469,6 +509,61 @@ struct MenuContentView: View {
         }
         .padding(.vertical, 8)
         .background(Color.black.opacity(0.12))
+    }
+
+    private var providersWithQuota: [ProviderInfo] {
+        store.providers.filter { p in
+            guard p.enabled != false else { return false }
+            guard let sub = p.subscription_info else { return false }
+            return (sub.total ?? 0) > 0
+        }
+    }
+
+    private var providersQuotaSection: some View {
+        VStack(spacing: 5) {
+            ForEach(providersWithQuota) { p in
+                let sub = p.subscription_info!
+                let total = max(1, sub.total ?? 0)
+                let remain = max(0, sub.remain ?? (total - (sub.used ?? 0)))
+                let ratio = min(1.0, max(0.0, remain / total))
+                let barColor: Color = ratio > 0.35
+                    ? Color(red: 0.62, green: 0.91, blue: 0.55)
+                    : (ratio > 0.15 ? .orange : .red)
+
+                VStack(spacing: 3) {
+                    HStack(spacing: 6) {
+                        Text(p.name)
+                            .font(.system(size: 10.5, weight: .medium))
+                            .lineLimit(1)
+                        if let exp = formatExpireDate(sub.expire) {
+                            Text(exp)
+                                .font(.system(size: 9, design: .monospaced))
+                                .foregroundColor(.secondary)
+                        }
+                        Spacer()
+                        Text("剩 \(formatBytesGB(remain))")
+                            .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                            .foregroundColor(barColor)
+                        Text("/ \(formatBytesGB(total))")
+                            .font(.system(size: 9.5, design: .monospaced))
+                            .foregroundColor(.secondary)
+                    }
+                    GeometryReader { geo in
+                        ZStack(alignment: .leading) {
+                            RoundedRectangle(cornerRadius: 2)
+                                .fill(Color.white.opacity(0.09))
+                            RoundedRectangle(cornerRadius: 2)
+                                .fill(barColor)
+                                .frame(width: geo.size.width * ratio)
+                        }
+                    }
+                    .frame(height: 3.5)
+                }
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 7)
+        .background(Color.black.opacity(0.10))
     }
 
     private func statCell(title: String, value: String, accent: Bool = false) -> some View {

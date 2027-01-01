@@ -411,6 +411,23 @@ def _provider_data() -> Tuple[List[Dict[str, Any]], Dict[str, str]]:
         li = live_info.get(name) or {}
         m = meta.get(name) or {}
         interval = int(body.get("interval") or 0)
+        sub_raw = li.get("subscriptionInfo") if isinstance(li, dict) else None
+        sub_info = None
+        if isinstance(sub_raw, dict) and sub_raw:
+            up = int(sub_raw.get("Upload") or 0)
+            down = int(sub_raw.get("Download") or 0)
+            total = int(sub_raw.get("Total") or 0)
+            expire = int(sub_raw.get("Expire") or 0)
+            used = up + down
+            remain = max(0, total - used) if total > 0 else 0
+            sub_info = {
+                "upload": up,
+                "download": down,
+                "used": used,
+                "total": total,
+                "remain": remain,
+                "expire": expire,
+            }
         out.append({
             "name": name,
             "url": body.get("url", ""),
@@ -420,6 +437,7 @@ def _provider_data() -> Tuple[List[Dict[str, Any]], Dict[str, str]]:
             "updated_at": li.get("updatedAt") or m.get("updated_at") or "",
             "node_count": len(li.get("proxies") or []),
             "status": m.get("status", "成功" if li.get("proxies") else "待刷新"),
+            "subscription_info": sub_info,
         })
     for name, body in disabled.items():
         if not isinstance(body, dict) or name in active:
