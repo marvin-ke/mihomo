@@ -66,8 +66,25 @@
     width: 224px; flex-shrink: 0; background: var(--card); border-right: 1px solid var(--border);
     padding: 20px 14px; display: flex; flex-direction: column; gap: 18px;
     position: sticky; top: 0; height: 100vh; overflow-y: auto;
+    transition: width .18s ease, padding .18s ease;
   }
-  .sb-brand { padding: 0 6px; }
+  .sidebar.collapsed { width: 64px; padding: 16px 8px; align-items: center; }
+  .sb-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 6px; width: 100%; }
+  .sidebar.collapsed .sb-top { justify-content: center; }
+  .sidebar.collapsed .sb-brand,
+  .sidebar.collapsed .nav-label,
+  .sidebar.collapsed .sb-foot .sb-mini,
+  .sidebar.collapsed .sb-foot .btn-text { display: none; }
+  .sidebar.collapsed .nav-btn { justify-content: center; padding: 10px 0; }
+  .sidebar.collapsed .sb-foot { width: 100%; align-items: center; }
+  .sidebar.collapsed .sb-foot .btn { padding: 6px 0; width: 40px; }
+  .sb-collapse-btn {
+    width: 26px; height: 26px; border-radius: 6px; border: 1px solid var(--border);
+    background: var(--card-inner); color: var(--muted); cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center; font-size: 13px; flex-shrink: 0;
+  }
+  .sb-collapse-btn:hover { border-color: var(--primary); color: var(--primary); }
+  .sb-brand { padding: 0 4px; min-width: 0; }
   .sb-nav { display: flex; flex-direction: column; gap: 4px; flex: 1; }
   .nav-btn {
     display: flex; align-items: center; gap: 9px; width: 100%; text-align: left;
@@ -301,24 +318,27 @@
 </head>
 <body>
 <div class="app-shell">
-  <aside class="sidebar">
-    <div class="sb-brand">
-      <div class="addr" id="proxyAddr">127.0.0.1:7890</div>
-      <h1 style="font-size:17px;margin-top:2px">Mihomo Proxy</h1>
+  <aside class="sidebar" id="sidebar">
+    <div class="sb-top">
+      <div class="sb-brand">
+        <div class="addr" id="proxyAddr">127.0.0.1:7890</div>
+        <h1 style="font-size:17px;margin-top:2px">Mihomo Proxy</h1>
+      </div>
+      <button class="sb-collapse-btn" id="btnCollapseSb" title="收起/展开侧边栏" onclick="toggleSidebar()">‹</button>
     </div>
     <nav class="sb-nav">
-      <button class="nav-btn active" data-tab="overview" onclick="switchTab('overview')"><span class="nav-ico">◈</span>状态与节点</button>
-      <button class="nav-btn" data-tab="subs" onclick="switchTab('subs')"><span class="nav-ico">⇄</span>订阅管理</button>
-      <button class="nav-btn" data-tab="rules" onclick="switchTab('rules')"><span class="nav-ico">▤</span>自定义规则</button>
-      <button class="nav-btn" data-tab="logs" onclick="switchTab('logs')"><span class="nav-ico">≡</span>实时日志</button>
-      <button class="nav-btn" data-tab="diag" onclick="switchTab('diag')"><span class="nav-ico">⚡</span>节点检测</button>
+      <button class="nav-btn active" data-tab="overview" title="状态与节点" onclick="switchTab('overview')"><span class="nav-ico">◈</span><span class="nav-label">状态与节点</span></button>
+      <button class="nav-btn" data-tab="subs" title="订阅管理" onclick="switchTab('subs')"><span class="nav-ico">⇄</span><span class="nav-label">订阅管理</span></button>
+      <button class="nav-btn" data-tab="rules" title="自定义规则" onclick="switchTab('rules')"><span class="nav-ico">▤</span><span class="nav-label">自定义规则</span></button>
+      <button class="nav-btn" data-tab="logs" title="实时日志" onclick="switchTab('logs')"><span class="nav-ico">≡</span><span class="nav-label">实时日志</span></button>
+      <button class="nav-btn" data-tab="diag" title="节点检测" onclick="switchTab('diag')"><span class="nav-ico">⚡</span><span class="nav-label">节点检测</span></button>
     </nav>
     <div class="sb-foot">
       <div class="sb-mini"><span>连接</span><b id="sbConns">0</b></div>
       <div class="sb-mini"><span>下行</span><b id="sbDown">0 B/s</b></div>
       <div class="sb-mini"><span>内存</span><b id="sbMem">-</b></div>
-      <button class="btn btn-sm" style="width:100%;justify-content:center" id="btnTheme" onclick="toggleTheme()">☀ 切换浅色</button>
-      <button class="btn btn-sm" style="width:100%;justify-content:center" onclick="refreshAll()">↻ 刷新数据</button>
+      <button class="btn btn-sm" style="width:100%;justify-content:center" id="btnTheme" title="切换主题" onclick="toggleTheme()"><span id="themeIco">☀</span><span class="btn-text" id="themeTxt"> 切换暖白</span></button>
+      <button class="btn btn-sm" style="width:100%;justify-content:center" title="刷新数据" onclick="refreshAll()">↻<span class="btn-text"> 刷新数据</span></button>
     </div>
   </aside>
 
@@ -478,13 +498,25 @@ let sortByDelay = localStorage.getItem('mp_sort_delay') === '1';
 let hideTimeout = localStorage.getItem('mp_hide_timeout') === '1';
 let activeTab = localStorage.getItem('mp_active_tab') || 'overview';
 let curTheme = localStorage.getItem('mp_theme') || 'dim';
+let sbCollapsed = localStorage.getItem('mp_sb_collapsed') === '1';
+
+function applySidebar(c) {
+  sbCollapsed = Boolean(c);
+  document.getElementById('sidebar')?.classList.toggle('collapsed', sbCollapsed);
+  const btn = document.getElementById('btnCollapseSb');
+  if (btn) btn.textContent = sbCollapsed ? '›' : '‹';
+  localStorage.setItem('mp_sb_collapsed', sbCollapsed ? '1' : '0');
+}
+function toggleSidebar() { applySidebar(!sbCollapsed); }
 
 function applyTheme(t) {
   curTheme = t === 'light' ? 'light' : 'dim';
   document.documentElement.setAttribute('data-theme', curTheme);
   localStorage.setItem('mp_theme', curTheme);
-  const bt = document.getElementById('btnTheme');
-  if (bt) bt.textContent = curTheme === 'dim' ? '☀ 切换暖白' : '☾ 切换 dim';
+  const ico = document.getElementById('themeIco');
+  const txt = document.getElementById('themeTxt');
+  if (ico) ico.textContent = curTheme === 'dim' ? '☀' : '☾';
+  if (txt) txt.textContent = curTheme === 'dim' ? ' 切换暖白' : ' 切换 dim';
 }
 function toggleTheme() { applyTheme(curTheme === 'dim' ? 'light' : 'dim'); }
 
@@ -1003,6 +1035,7 @@ async function testAllNodes() {
 }
 
 applyTheme(curTheme);
+applySidebar(sbCollapsed);
 switchTab(activeTab);
 refreshAll();
 fetchStats();
