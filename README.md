@@ -44,7 +44,112 @@
 └── README.md
 ```
 
-## 快速安装
+## 从零搭建：PVE 创建 Alpine LXC + 安装 ShellCrash / Mihomo
+
+> 如果你的机器里已经装好 Mihomo / ShellCrash，直接跳到下一节「**安装管理面板**」。
+
+以下操作在 **PVE 宿主机 Shell**（或 SSH 登录 `root@<PVE_IP>`）执行；`<CT_ID>`、`<LXC_IP>`、`<GATEWAY>` 替换为你自己的值（先跑 `ip -br addr show vmbr0` 和 `ip route` 确认你的网段与可用网关）。
+
+### 1. 检查 PVE 网络并下载 Alpine 模板
+
+```bash
+# 确保 PVE 宿主机本身能连外网（若 ping 不通，先检查 ip route 默认网关和 /etc/resolv.conf）
+ping -c 2 223.5.5.5
+
+# 更新模板列表并下载最新 Alpine amd64 模板
+pveam update
+TPL=$(pveam available -section system | awk '/alpine-3.*_amd64/{print $2}' | sort -V | tail -n1)
+pveam download local "$TPL"
+```
+
+### 2. 创建 LXC 容器并开启 `TUN` 支持
+
+```bash
+CT_ID=105
+LXC_IP=192.168.0.105/24
+GATEWAY=192.168.0.1
+
+pct create "$CT_ID" "local:vztmpl/${TPL}" \
+  --hostname shellcrash \
+  --cores 1 \
+  --memory 256 \
+  --swap 128 \
+  --rootfs local:2 \
+  --net0 "name=eth0,bridge=vmbr0,ip=${LXC_IP},gw=${GATEWAY}" \
+  --nameserver 223.5.5.5 \
+  --features nesting=1 \
+  --unprivileged 0 \
+  --onboot 1 \
+  --start 0
+
+# 允许 TUN 设备（用于透明代理 / utun 模式）
+printf "lxc.cgroup2.devices.allow: c 10:200 rwm\nlxc.mount.entry: /dev/net/tun dev/net/tun none bind,create=file\n" >> "/etc/pve/lxc/${CT_ID}.conf"
+
+pct start "$CT_ID"
+```
+
+> 如果你的存储不是 `local`（例如 `local-lvm`），把 `--rootfs local:2` 改成对应的存储名。
+
+### 3. 在容器内安装基础依赖与 ShellCrash
+
+```bash
+pct exec "$CT_ID" -- sh -c '
+# 如海外官方源慢，可取消下面注释切换阿里云镜像
+# sed -i "s#dl-cdn.alpinelinux.org#mirrors.aliyun.com#g" /etc/apk/repositories
+apk update && apk add curl tar bash nftables iptables iproute2 openssh
+rc-update add sshd default && service sshd start
+export url="https://fastly.jsdelivr.net/gh/juewuy/ShellCrash@master"
+sh -c "$(curl -kfsSL $url/install.sh)"
+'
+```
+
+按安装提示选择：`1`（公测版）→ `1`（`/etc` 目录）→ `1`（确认安装）→ `1`（别名 `crash`）。
+
+创建全局命令快捷方式并进入新手引导：
+
+```bash
+pct exec "$CT_ID" -- sh -c 'ln -sf /etc/ShellCrash/menu.sh /usr/local/bin/crash && chmod +x /etc/ShellCrash/menu.sh'
+pct enter "$CT_ID"
+crash
+```
+
+引导中依次选择：简体中文 → 路由设备配置局域网透明代理 → 启用 IP 转发 → 暂不导入（稍后直接用本仓库的 `config.example.yaml`）。
+
+### 4. 安装 Mihomo 内核（如菜单内下载失败可用此手动命令）
+
+在 **容器内（`pct enter <CT_ID>`）** 执行：
+
+```sh
+mkdir -p /tmp/ShellCrash /etc/ShellCrash/ui
+for u in \
+  "https://gh-proxy.com/https://github.com/MetaCubeX/mihomo/releases/download/v1.19.17/mihomo-linux-amd64-v1.19.17.gz" \
+  "https://github.com/MetaCubeX/mihomo/releases/download/v1.19.17/mihomo-linux-amd64-v1.19.17.gz"
+do
+  curl -fSL --connect-timeout 15 --max-time 180 "$u" -o /tmp/mihomo.gz && gzip -t /tmp/mihomo.gz && break
+  rm -f /tmp/mihomo.gz
+done
+gzip -d -f /tmp/mihomo.gz
+chmod +x /tmp/mihomo
+cp -f /tmp/mihomo /tmp/ShellCrash/CrashCore
+tar -czf /etc/ShellCrash/CrashCore.tar.gz -C /tmp/ShellCrash CrashCore
+rm -f /tmp/mihomo
+/tmp/ShellCrash/CrashCore -v
+```
+
+### 5. 导入配置并启动服务
+
+将本仓库的 [config.example.yaml](config.example.yaml) 中 `url: "https://example.com/sub1"` 等占位链接替换为你自己的 Clash 订阅地址，放到容器的 `/etc/ShellCrash/yamls/config.yaml`，然后启动：
+
+```bash
+pct exec "$CT_ID" -- service shellcrash restart
+pct exec "$CT_ID" -- service shellcrash status
+```
+
+接着按下方步骤安装本 Web 管理面板即可。
+
+---
+
+## 安装管理面板
 
 > **前置条件**：目标机器或容器里已经运行 **Mihomo (Clash.Meta)** 或 **ShellCrash**，并开启了控制 API（默认 `http://127.0.0.1:9999`）。
 
