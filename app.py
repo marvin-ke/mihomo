@@ -1,0 +1,691 @@
+#!/usr/bin/env python3
+"""Lightweight Mihomo Local Proxy Web Panel (with rollback, chain view, rule validation, hosts mapping, provider labels)."""
+from __future__ import annotations
+
+import ipaddress
+import json
+import os
+import re
+import shutil
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from collections import deque
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import datetime
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any, Dict, List, Tuple
+
+import yaml
+
+HOST = os.environ.get("PANEL_HOST", "0.0.0.0")
+PORT = int(os.environ.get("PANEL_PORT", "9988"))
+MIHOMO_API = os.environ.get("MIHOMO_API", "http://127.0.0.1:9999").rstrip("/")
+MIHOMO_SECRET = os.environ.get("MIHOMO_SECRET", "")
+CONFIG_PATH = Path(os.environ.get("MIHOMO_CONFIG", "/etc/ShellCrash/yamls/config.yaml"))
+STATE_PATH = Path(os.environ.get("PANEL_STATE", "/opt/mihomo-panel/state.json"))
+HTML_PATH = Path(__file__).parent / "index.html"
+
+_LOCK = threading.RLock()
+_LOG_BUF: deque[str] = deque(maxlen=600)
+
+RULE_TYPES = {
+    "DOMAIN", "DOMAIN-SUFFIX", "DOMAIN-KEYWORD", "DOMAIN-WILDCARD",
+    "DOMAIN-REGEX", "GEOSITE", "IP-CIDR", "IP-CIDR6", "GEOIP",
+    "IP-ASN", "SRC-IP-CIDR", "DST-PORT", "SRC-PORT", "RULE-SET",
+}
+NO_RESOLVE_TYPES = {"IP-CIDR", "IP-CIDR6", "GEOIP", "IP-ASN", "RULE-SET"}
+
+
+def _read_state() -> Dict[str, Any]:
+    with _LOCK:
+        if not STATE_PATH.exists():
+            default = {
+                "disabled_providers": {},
+                "provider_meta": {},
+                "custom_rules": [
+                    {"group": "普通直连", "type": "IP-CIDR", "value": "192.168.0.0/16", "target": "DIRECT", "note": "局域网直连"},
+                    {"group": "普通直连", "type": "IP-CIDR", "value": "10.0.0.0/8", "target": "DIRECT", "note": "局域网直连"},
+                    {"group": "普通直连", "type": "IP-CIDR", "value": "172.16.0.0/12", "target": "DIRECT", "note": "局域网直连"},
+                ],
+                "managed_hosts": [],
+                "managed_rules": [],
+            }
+            STATE_PATH.parent.mkdir(parents=True, exist_ok=True)
+            STATE_PATH.write_text(json.dumps(default, ensure_ascii=False, indent=2), encoding="utf-8")
+            return default
+        try:
+            d = json.loads(STATE_PATH.read_text(encoding="utf-8"))
+            d.setdefault("disabled_providers", {})
+            d.setdefault("provider_meta", {})
+            d.setdefault("custom_rules", [])
+            d.setdefault("managed_hosts", [])
+            d.setdefault("managed_rules", [])
+            return d
+        except Exception:
+            return {"disabled_providers": {}, "provider_meta": {}, "custom_rules": [], "managed_hosts": [], "managed_rules": []}
+
+
+def _write_state(state: Dict[str, Any]) -> None:
+    with _LOCK:
+        STATE_PATH.parent.mkdir(parents=True, exist_ok=True)
+        STATE_PATH.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def _mihomo_req(method: str, path: str, body: Any = None, timeout: float = 15.0) -> Any:
+    url = f"{MIHOMO_API}{path}"
+    data = json.dumps(body).encode("utf-8") if body is not None else None
+    headers = {"Content-Type": "application/json"}
+    if MIHOMO_SECRET:
+        headers["Authorization"] = f"Bearer {MIHOMO_SECRET}"
+    req = urllib.request.Request(url, data=data, headers=headers, method=method)
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        raw = resp.read().decode("utf-8", errors="replace")
+        return json.loads(raw) if raw.strip() else {}
+
+
+def _load_cfg() -> Dict[str, Any]:
+    with _LOCK:
+        if not CONFIG_PATH.exists():
+            return {}
+        return yaml.safe_load(CONFIG_PATH.read_text(encoding="utf-8")) or {}
+
+
+def _validate_and_format_rule(r: Dict[str, Any]) -> Tuple[str, str]:
+    """Validate rule fields strictly and return (formatted_rule, host_domain_or_empty)."""
+    group = str(r.get("group") or "普通直连").strip()
+    rtype = str(r.get("type") or "DOMAIN-SUFFIX").upper().strip()
+    val = str(r.get("value") or "").strip()
+    target = str(r.get("target") or "DIRECT").strip()
+    host_ip = str(r.get("host_ip") or "").strip()
+
+    if rtype not in RULE_TYPES:
+        raise ValueError(f"不支持的规则类型: {rtype}")
+    if not val or len(val) > 1024 or any(c in val for c in ",\r\n"):
+        raise ValueError("规则内容不能为空，且不能包含逗号或换行")
+    if not target or any(c in target for c in ",\r\n"):
+        raise ValueError("策略目标不能为空，且不能包含逗号或换行")
+
+    host_domain = ""
+    if rtype in ("DOMAIN", "DOMAIN-SUFFIX"):
+        val = val.lower().rstrip(".")
+        try:
+            val = val.encode("idna").decode("ascii")
+        except UnicodeError:
+            raise ValueError(f"域名格式不正确: {val}")
+        if len(val) > 253 or any(not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", lb) for lb in val.split(".")):
+            raise ValueError(f"请填写纯域名（不要带协议/端口/路径）: {val}")
+        if group == "自有域名映射" and host_ip:
+            ipaddress.ip_address(host_ip)
+            host_domain = val
+    elif rtype in ("IP-CIDR", "IP-CIDR6", "SRC-IP-CIDR"):
+        net = ipaddress.ip_network(val, strict=False)
+        if rtype == "IP-CIDR6" and net.version != 6:
+            raise ValueError("IP-CIDR6 需要 IPv6 网段")
+        val = str(net)
+    elif rtype in ("DST-PORT", "SRC-PORT"):
+        val = val.replace(" ", "")
+        for part in val.split("/"):
+            nums = part.split("-")
+            if len(nums) not in (1, 2) or any(not n.isdigit() or not 1 <= int(n) <= 65535 for n in nums):
+                raise ValueError("端口应为 1-65535（支持 8000-9000 或 / 分隔）")
+            if len(nums) == 2 and int(nums[0]) > int(nums[1]):
+                raise ValueError("端口范围起点不能大于终点")
+    elif rtype == "IP-ASN" and not val.isdigit():
+        raise ValueError("IP-ASN 需要填写纯数字")
+
+    line = f"{rtype},{val},{target}"
+    if rtype in NO_RESOLVE_TYPES and r.get("no_resolve", True):
+        line += ",no-resolve"
+    return line, host_domain
+
+
+def _sync_rules_and_hosts(cfg: Dict[str, Any], custom_rules: List[Dict[str, Any]], state: Dict[str, Any]) -> None:
+    prev_rules = set(state.get("managed_rules") or [])
+    prev_hosts = set(state.get("managed_hosts") or [])
+
+    new_rule_lines: List[str] = []
+    new_host_keys: List[str] = []
+    hosts = dict(cfg.get("hosts") or {})
+    for hk in prev_hosts:
+        hosts.pop(hk, None)
+
+    for r in custom_rules:
+        if not str(r.get("value") or "").strip():
+            continue
+        line, host_domain = _validate_and_format_rule(r)
+        new_rule_lines.append(line)
+        if host_domain and r.get("host_ip"):
+            hip = str(r["host_ip"]).strip()
+            hosts[host_domain] = hip
+            new_host_keys.append(host_domain)
+            if str(r.get("type") or "").upper() == "DOMAIN-SUFFIX":
+                wc = f"+.{host_domain}"
+                hosts[wc] = hip
+                new_host_keys.append(wc)
+
+    if hosts:
+        cfg["hosts"] = hosts
+    elif "hosts" in cfg and prev_hosts:
+        cfg.pop("hosts", None)
+
+    existing = [str(x) for x in (cfg.get("rules") or [])]
+    cleaned = [x for x in existing if x not in prev_rules and x not in new_rule_lines]
+    cfg["rules"] = new_rule_lines + cleaned
+    state["managed_rules"] = new_rule_lines
+    state["managed_hosts"] = new_host_keys
+
+
+def _snapshot_selections() -> Dict[str, str]:
+    """Record current user choice for every Selector group before reload."""
+    selections: Dict[str, str] = {}
+    try:
+        px = (_mihomo_req("GET", "/proxies", timeout=5.0) or {}).get("proxies") or {}
+        for name, info in px.items():
+            if info.get("type") == "Selector" and info.get("now"):
+                selections[name] = str(info["now"])
+    except Exception:
+        pass
+    return selections
+
+
+def _restore_selections(selections: Dict[str, str]) -> None:
+    if not selections:
+        return
+    try:
+        px = (_mihomo_req("GET", "/proxies", timeout=5.0) or {}).get("proxies") or {}
+    except Exception:
+        return
+    for group, target in selections.items():
+        info = px.get(group)
+        if not info or info.get("type") != "Selector":
+            continue
+        allowed = info.get("all") or []
+        if target in allowed and info.get("now") != target:
+            try:
+                enc = urllib.parse.quote(group, safe="")
+                _mihomo_req("PUT", f"/proxies/{enc}", {"name": target}, timeout=5.0)
+            except Exception:
+                pass
+
+
+def _save_cfg(cfg: Dict[str, Any], reload_core: bool = True) -> None:
+    with _LOCK:
+        bak = CONFIG_PATH.with_suffix(".yaml.panel.bak")
+        if CONFIG_PATH.exists():
+            shutil.copy2(CONFIG_PATH, bak)
+        selections = _snapshot_selections() if reload_core else {}
+        CONFIG_PATH.write_text(yaml.safe_dump(cfg, allow_unicode=True, sort_keys=False), encoding="utf-8")
+        if not reload_core:
+            return
+        try:
+            _mihomo_req("PUT", "/configs?force=true", {"path": str(CONFIG_PATH)}, timeout=20.0)
+            time.sleep(0.35)
+            _restore_selections(selections)
+        except Exception as err:
+            # Automatic rollback to previous working config
+            if bak.exists():
+                shutil.copy2(bak, CONFIG_PATH)
+                try:
+                    _mihomo_req("PUT", "/configs?force=true", {"path": str(CONFIG_PATH)}, timeout=20.0)
+                    time.sleep(0.35)
+                    _restore_selections(selections)
+                except Exception:
+                    pass
+            raise RuntimeError(f"重载配置失败，已自动回滚旧配置：{err}")
+
+
+def _resolve_chain(name: str, px: Dict[str, Any], max_depth: int = 6) -> List[str]:
+    chain = []
+    cur = name
+    seen = set()
+    for _ in range(max_depth):
+        info = px.get(cur)
+        if not info:
+            break
+        nxt = info.get("now")
+        if not nxt or nxt in seen:
+            break
+        seen.add(nxt)
+        chain.append(str(nxt))
+        cur = str(nxt)
+    return chain
+
+
+def _log_listener() -> None:
+    while True:
+        try:
+            url = f"{MIHOMO_API}/logs?level=info"
+            headers = {}
+            if MIHOMO_SECRET:
+                headers["Authorization"] = f"Bearer {MIHOMO_SECRET}"
+            req = urllib.request.Request(url, headers=headers)
+            with urllib.request.urlopen(req, timeout=60) as resp:
+                for raw in resp:
+                    line = raw.decode("utf-8", errors="replace").strip()
+                    if not line:
+                        continue
+                    try:
+                        obj = json.loads(line)
+                        ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                        _LOG_BUF.append(f"{ts} [{obj.get('type', 'info')}] {obj.get('payload', '')}")
+                    except Exception:
+                        _LOG_BUF.append(line)
+        except Exception:
+            time.sleep(3)
+
+
+def _provider_data() -> Tuple[List[Dict[str, Any]], Dict[str, str]]:
+    """Return (provider_list, node_to_provider_map)."""
+    cfg = _load_cfg()
+    state = _read_state()
+    meta = state.get("provider_meta") or {}
+    disabled = state.get("disabled_providers") or {}
+    active = cfg.get("proxy-providers") or {}
+    live_info = {}
+    try:
+        live_info = (_mihomo_req("GET", "/providers/proxies", timeout=5.0) or {}).get("providers") or {}
+    except Exception:
+        pass
+
+    node_provider_map: Dict[str, str] = {}
+    for pname, li in live_info.items():
+        if pname not in active or not isinstance(li, dict):
+            continue
+        for p in (li.get("proxies") or []):
+            nm = p.get("name") if isinstance(p, dict) else None
+            if nm and nm not in node_provider_map:
+                node_provider_map[str(nm)] = pname
+
+    out: List[Dict[str, Any]] = []
+    for name, body in active.items():
+        if not isinstance(body, dict):
+            continue
+        li = live_info.get(name) or {}
+        m = meta.get(name) or {}
+        interval = int(body.get("interval") or 0)
+        out.append({
+            "name": name,
+            "url": body.get("url", ""),
+            "enabled": True,
+            "auto_refresh": interval > 0,
+            "interval": interval,
+            "updated_at": li.get("updatedAt") or m.get("updated_at") or "",
+            "node_count": len(li.get("proxies") or []),
+            "status": m.get("status", "成功" if li.get("proxies") else "待刷新"),
+        })
+    for name, body in disabled.items():
+        if not isinstance(body, dict) or name in active:
+            continue
+        m = meta.get(name) or {}
+        interval = int(body.get("interval") or 0)
+        out.append({
+            "name": name,
+            "url": body.get("url", ""),
+            "enabled": False,
+            "auto_refresh": interval > 0,
+            "interval": interval,
+            "updated_at": m.get("updated_at") or "",
+            "node_count": 0,
+            "status": "已停用",
+        })
+    return out, node_provider_map
+
+
+def _classify_delay_error(err: Exception) -> str:
+    s = str(err).lower()
+    if "503" in s:
+        return "503"
+    if "504" in s or "timeout" in s or "timed out" in s:
+        return "超时"
+    if "refused" in s or "reset" in s:
+        return "连接失败"
+    return "不可用"
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, fmt: str, *args: Any) -> None:
+        return
+
+    def _json(self, payload: Any, code: int = 200) -> None:
+        raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(raw)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def _read_body(self) -> Dict[str, Any]:
+        length = int(self.headers.get("Content-Length") or "0")
+        if length <= 0:
+            return {}
+        return json.loads(self.rfile.read(length).decode("utf-8"))
+
+    def do_GET(self) -> None:
+        parsed = urllib.parse.urlparse(self.path)
+        path = parsed.path
+        if path in ("/", "/index.html"):
+            raw = HTML_PATH.read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+            return
+
+        if path == "/api/state":
+            try:
+                configs = _mihomo_req("GET", "/configs", timeout=5.0)
+                online = True
+            except Exception:
+                configs = {}
+                online = False
+            providers, node_provider_map = _provider_data()
+            groups = []
+            all_nodes = []
+            try:
+                px = (_mihomo_req("GET", "/proxies", timeout=5.0) or {}).get("proxies") or {}
+                for name, info in px.items():
+                    ptype = info.get("type")
+                    if ptype in ("Selector", "URLTest", "Fallback", "LoadBalance"):
+                        hist = info.get("history") or []
+                        delay = hist[-1].get("delay") if hist else None
+                        groups.append({
+                            "name": name,
+                            "type": ptype,
+                            "now": info.get("now", ""),
+                            "chain": _resolve_chain(name, px),
+                            "all": info.get("all") or [],
+                            "delay": delay,
+                        })
+                    elif ptype not in ("Direct", "Reject", "Compatible", "Pass", "RejectDrop"):
+                        hist = info.get("history") or []
+                        delay = hist[-1].get("delay") if hist else None
+                        all_nodes.append({
+                            "name": name,
+                            "type": ptype,
+                            "provider": node_provider_map.get(name, ""),
+                            "delay": delay,
+                        })
+            except Exception:
+                pass
+            state = _read_state()
+            self._json({
+                "ok": True,
+                "online": online,
+                "mode": configs.get("mode", "rule"),
+                "mixed_port": configs.get("mixed-port", 7890),
+                "providers": providers,
+                "node_provider_map": node_provider_map,
+                "custom_rules": state.get("custom_rules") or [],
+                "groups": groups,
+                "nodes": all_nodes[:200],
+            })
+            return
+
+        if path == "/api/logs":
+            qs = urllib.parse.parse_qs(parsed.query)
+            q = (qs.get("q") or [""])[0].strip().lower()
+            lines = list(_LOG_BUF)
+            if q:
+                lines = [ln for ln in lines if q in ln.lower()]
+            self._json({"ok": True, "lines": lines[-250:]})
+            return
+
+        if path == "/api/logs/export":
+            today = datetime.now().strftime("%Y-%m-%d")
+            lines = [ln for ln in _LOG_BUF if ln.startswith(today)] or list(_LOG_BUF)
+            raw = ("\n".join(lines) + "\n").encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain; charset=utf-8")
+            self.send_header("Content-Disposition", f'attachment; filename="mihomo-{today}.log"')
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+            return
+
+        self._json({"ok": False, "error": "not found"}, 404)
+
+    def do_POST(self) -> None:
+        parsed = urllib.parse.urlparse(self.path)
+        path = parsed.path
+        try:
+            body = self._read_body()
+        except Exception as err:
+            self._json({"ok": False, "error": f"invalid json: {err}"}, 400)
+            return
+
+        try:
+            if path == "/api/mode":
+                mode = str(body.get("mode") or "rule")
+                if mode not in ("rule", "global", "direct"):
+                    return self._json({"ok": False, "error": "invalid mode"}, 400)
+                _mihomo_req("PATCH", "/configs", {"mode": mode}, timeout=10.0)
+                return self._json({"ok": True, "mode": mode})
+
+            if path == "/api/proxy":
+                group = str(body.get("group") or "")
+                target = str(body.get("target") or "")
+                enc = urllib.parse.quote(group, safe="")
+                _mihomo_req("PUT", f"/proxies/{enc}", {"name": target}, timeout=10.0)
+                return self._json({"ok": True})
+
+            if path == "/api/node/delay":
+                name = str(body.get("name") or "").strip()
+                if not name:
+                    return self._json({"ok": False, "error": "缺少节点名称"}, 400)
+                try:
+                    enc = urllib.parse.quote(name, safe="")
+                    r = _mihomo_req(
+                        "GET",
+                        f"/proxies/{enc}/delay?timeout=3500&url=https://www.gstatic.com/generate_204",
+                        timeout=6.0,
+                    )
+                    return self._json({"ok": True, "name": name, "delay": int(r.get("delay") or 0), "error": ""})
+                except Exception as exc:
+                    return self._json({"ok": True, "name": name, "delay": -1, "error": _classify_delay_error(exc)})
+
+            if path == "/api/group/delay":
+                group = str(body.get("group") or "").strip()
+                if not group:
+                    return self._json({"ok": False, "error": "缺少策略组名称"}, 400)
+                enc = urllib.parse.quote(group, safe="")
+                res = _mihomo_req(
+                    "GET",
+                    f"/group/{enc}/delay?timeout=3500&url=https://www.gstatic.com/generate_204",
+                    timeout=12.0,
+                )
+                return self._json({"ok": True, "group": group, "delays": res if isinstance(res, dict) else {}})
+
+            if path == "/api/test-all":
+                px = (_mihomo_req("GET", "/proxies", timeout=5.0) or {}).get("proxies") or {}
+                targets = [
+                    name for name, info in px.items()
+                    if info.get("type") not in ("Selector", "URLTest", "Fallback", "LoadBalance", "Direct", "Reject", "Compatible", "Pass", "RejectDrop")
+                ]
+
+                def _probe(n: str) -> Tuple[str, Dict[str, Any]]:
+                    try:
+                        enc = urllib.parse.quote(n, safe="")
+                        r = _mihomo_req(
+                            "GET",
+                            f"/proxies/{enc}/delay?timeout=3500&url=https://www.gstatic.com/generate_204",
+                            timeout=5.0,
+                        )
+                        return n, {"delay": int(r.get("delay") or 0), "error": ""}
+                    except Exception as exc:
+                        return n, {"delay": -1, "error": _classify_delay_error(exc)}
+
+                results: Dict[str, Dict[str, Any]] = {}
+                with ThreadPoolExecutor(max_workers=8) as ex:
+                    for fut in as_completed([ex.submit(_probe, n) for n in targets]):
+                        n, info = fut.result()
+                        results[n] = info
+                return self._json({"ok": True, "results": results})
+
+            if path == "/api/providers/add":
+                name = str(body.get("name") or "").strip()
+                url = str(body.get("url") or "").strip()
+                auto_refresh = bool(body.get("auto_refresh", True))
+                if not name or not url:
+                    return self._json({"ok": False, "error": "名称和订阅链接不能为空"}, 400)
+                cfg = _load_cfg()
+                cfg.setdefault("proxy-providers", {})[name] = {
+                    "type": "http",
+                    "url": url,
+                    "path": f"./providers/{name}.yaml",
+                    "interval": 172800 if auto_refresh else 0,
+                    "health-check": {
+                        "enable": True,
+                        "url": "https://www.gstatic.com/generate_204",
+                        "interval": 300,
+                    },
+                }
+                for grp in (cfg.get("proxy-groups") or []):
+                    if isinstance(grp, dict) and "use" in grp and name not in grp["use"]:
+                        grp["use"].append(name)
+                _save_cfg(cfg, reload_core=True)
+                state = _read_state()
+                state.setdefault("provider_meta", {})[name] = {
+                    "updated_at": datetime.now().strftime("%Y/%m/%d %H:%M:%S"),
+                    "status": "成功",
+                }
+                _write_state(state)
+                return self._json({"ok": True})
+
+            if path == "/api/providers/edit":
+                old_name = str(body.get("old_name") or "").strip()
+                new_name = str(body.get("name") or old_name).strip()
+                url = str(body.get("url") or "").strip()
+                auto_refresh = bool(body.get("auto_refresh", True))
+                if not old_name or not new_name or not url:
+                    return self._json({"ok": False, "error": "名称和订阅链接不能为空"}, 400)
+                cfg = _load_cfg()
+                state = _read_state()
+                active = cfg.setdefault("proxy-providers", {})
+                disabled = state.setdefault("disabled_providers", {})
+                meta = state.setdefault("provider_meta", {})
+                interval = 172800 if auto_refresh else 0
+
+                if old_name in active:
+                    entry = dict(active.pop(old_name))
+                    entry["url"] = url
+                    entry["interval"] = interval
+                    entry["path"] = f"./providers/{new_name}.yaml"
+                    active[new_name] = entry
+                    if old_name != new_name:
+                        for grp in (cfg.get("proxy-groups") or []):
+                            if isinstance(grp, dict) and "use" in grp and old_name in grp["use"]:
+                                grp["use"] = [new_name if x == old_name else x for x in grp["use"]]
+                    _save_cfg(cfg, reload_core=True)
+                elif old_name in disabled:
+                    entry = dict(disabled.pop(old_name))
+                    entry["url"] = url
+                    entry["interval"] = interval
+                    entry["path"] = f"./providers/{new_name}.yaml"
+                    disabled[new_name] = entry
+                else:
+                    return self._json({"ok": False, "error": "未找到该订阅"}, 404)
+
+                m = meta.pop(old_name, {})
+                m["updated_at"] = datetime.now().strftime("%Y/%m/%d %H:%M:%S")
+                m["status"] = "已更新链接"
+                meta[new_name] = m
+                _write_state(state)
+                return self._json({"ok": True})
+
+            if path == "/api/providers/refresh":
+                name = str(body.get("name") or "").strip()
+                selections = _snapshot_selections()
+                enc = urllib.parse.quote(name, safe="")
+                _mihomo_req("PUT", f"/providers/proxies/{enc}", timeout=30.0)
+                _restore_selections(selections)
+                state = _read_state()
+                state.setdefault("provider_meta", {})[name] = {
+                    "updated_at": datetime.now().strftime("%Y/%m/%d %H:%M:%S"),
+                    "status": "成功",
+                }
+                _write_state(state)
+                return self._json({"ok": True})
+
+            if path == "/api/providers/toggle":
+                name = str(body.get("name") or "").strip()
+                enabled = bool(body.get("enabled", True))
+                cfg = _load_cfg()
+                state = _read_state()
+                active = cfg.setdefault("proxy-providers", {})
+                disabled = state.setdefault("disabled_providers", {})
+                if enabled and name in disabled:
+                    active[name] = disabled.pop(name)
+                    for grp in (cfg.get("proxy-groups") or []):
+                        if isinstance(grp, dict) and "use" in grp and name not in grp["use"]:
+                            grp["use"].append(name)
+                elif not enabled and name in active:
+                    disabled[name] = active.pop(name)
+                    for grp in (cfg.get("proxy-groups") or []):
+                        if isinstance(grp, dict) and "use" in grp and name in grp["use"]:
+                            grp["use"].remove(name)
+                _write_state(state)
+                _save_cfg(cfg, reload_core=True)
+                return self._json({"ok": True})
+
+            if path == "/api/providers/auto":
+                name = str(body.get("name") or "").strip()
+                auto_refresh = bool(body.get("auto_refresh", False))
+                cfg = _load_cfg()
+                state = _read_state()
+                if name in (cfg.get("proxy-providers") or {}):
+                    cfg["proxy-providers"][name]["interval"] = 172800 if auto_refresh else 0
+                    _save_cfg(cfg, reload_core=True)
+                elif name in (state.get("disabled_providers") or {}):
+                    state["disabled_providers"][name]["interval"] = 172800 if auto_refresh else 0
+                    _write_state(state)
+                return self._json({"ok": True})
+
+            if path == "/api/providers/delete":
+                name = str(body.get("name") or "").strip()
+                cfg = _load_cfg()
+                state = _read_state()
+                (cfg.get("proxy-providers") or {}).pop(name, None)
+                (state.get("disabled_providers") or {}).pop(name, None)
+                (state.get("provider_meta") or {}).pop(name, None)
+                for grp in (cfg.get("proxy-groups") or []):
+                    if isinstance(grp, dict) and "use" in grp and name in grp["use"]:
+                        grp["use"].remove(name)
+                _write_state(state)
+                _save_cfg(cfg, reload_core=True)
+                return self._json({"ok": True})
+
+            if path == "/api/rules/save":
+                rules = body.get("rules") or []
+                state = _read_state()
+                cfg = _load_cfg()
+                _sync_rules_and_hosts(cfg, rules, state)
+                state["custom_rules"] = rules
+                _save_cfg(cfg, reload_core=True)
+                _write_state(state)
+                return self._json({"ok": True})
+
+            return self._json({"ok": False, "error": "unknown endpoint"}, 404)
+        except ValueError as err:
+            return self._json({"ok": False, "error": str(err)}, 400)
+        except urllib.error.HTTPError as err:
+            return self._json({"ok": False, "error": f"Mihomo API HTTP {err.code}"}, 502)
+        except Exception as err:
+            return self._json({"ok": False, "error": str(err)}, 500)
+
+
+def main() -> None:
+    t = threading.Thread(target=_log_listener, daemon=True, name="mihomo-log-stream")
+    t.start()
+    server = ThreadingHTTPServer((HOST, PORT), Handler)
+    print(f"Mihomo Local Proxy Panel listening on http://{HOST}:{PORT}/")
+    server.serve_forever()
+
+
+if __name__ == "__main__":
+    main()
