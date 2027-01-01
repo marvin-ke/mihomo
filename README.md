@@ -1,6 +1,6 @@
 # mihomo-panel
 
-超轻量的 **Mihomo (Clash.Meta) / ShellCrash** 本地 Web 管理面板，零 Node / Flask 依赖，仅需 **Python 3 + PyYAML**（Alpine Linux 运行内存仅占十几 MB）。
+轻量的 Mihomo / ShellCrash Web 管理面板，支持多订阅合并、自定义规则、实时日志与节点测速。
 
 ## 界面预览
 
