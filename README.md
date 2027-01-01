@@ -6,7 +6,11 @@
 
 ## 界面预览
 
-![Mihomo Local Proxy Panel](docs/preview.png)
+### 深色主题（默认 `dim`，左侧可收起菜单）
+![Mihomo Local Proxy Panel - dim](docs/preview-dim.png)
+
+### 暖白浅色主题（一键切换）
+![Mihomo Local Proxy Panel - light](docs/preview.png)
 
 ## 功能特性
 
