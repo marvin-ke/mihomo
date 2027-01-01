@@ -178,10 +178,17 @@ chmod +x install.sh && ./install.sh
    rm -f /tmp/app.py /tmp/index.html /tmp/install.sh
    ```
 
-### 完成，直接访问
+### 完成，常用地址与端口
 
-- **本管理面板**：`http://<LXC_IP>:9988/`
-- **HTTP / HTTPS / SOCKS5 混合代理**：`http://<LXC_IP>:7890`
+| 用途 | 地址 |
+| :--- | :--- |
+| **本管理面板** | `http://<LXC_IP>:9988/` |
+| **HTTP / HTTPS 代理** | `http://<LXC_IP>:7890` |
+| **SOCKS5 代理** | `socks5://<LXC_IP>:7890` |
+| **zashboard 面板（如已安装）** | `http://<LXC_IP>:9999/ui/` |
+| **Mihomo 控制 API** | `http://<LXC_IP>:9999` |
+| **透明网关（可选）** | 将设备默认网关与 DNS 指向 `<LXC_IP>`（需开启 `tun`） |
+| **ShellCrash 菜单** | SSH 登录容器或 `pct enter <CT_ID>` 后执行 `crash` |
 
 ---
 
