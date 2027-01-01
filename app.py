@@ -31,6 +31,10 @@ HTML_PATH = Path(__file__).parent / "index.html"
 
 _LOCK = threading.RLock()
 _LOG_BUF: deque[str] = deque(maxlen=600)
+_STATS: Dict[str, Any] = {"up": 0, "down": 0, "mem": 0}
+_PREV_CONNS: Dict[str, int] = {}
+_PREV_TS: float = 0.0
+_GROUP_RATES: Dict[str, float] = {}
 
 RULE_TYPES = {
     "DOMAIN", "DOMAIN-SUFFIX", "DOMAIN-KEYWORD", "DOMAIN-WILDCARD",
@@ -255,6 +259,93 @@ def _resolve_chain(name: str, px: Dict[str, Any], max_depth: int = 6) -> List[st
     return chain
 
 
+def _traffic_listener() -> None:
+    while True:
+        try:
+            url = f"{MIHOMO_API}/traffic"
+            headers = {"Authorization": f"Bearer {MIHOMO_SECRET}"} if MIHOMO_SECRET else {}
+            req = urllib.request.Request(url, headers=headers)
+            with urllib.request.urlopen(req, timeout=60) as resp:
+                for raw in resp:
+                    line = raw.decode("utf-8", errors="replace").strip()
+                    if not line:
+                        continue
+                    try:
+                        obj = json.loads(line)
+                        _STATS["up"] = int(obj.get("up") or 0)
+                        _STATS["down"] = int(obj.get("down") or 0)
+                    except Exception:
+                        pass
+        except Exception:
+            time.sleep(3)
+
+
+def _memory_listener() -> None:
+    while True:
+        try:
+            url = f"{MIHOMO_API}/memory"
+            headers = {"Authorization": f"Bearer {MIHOMO_SECRET}"} if MIHOMO_SECRET else {}
+            req = urllib.request.Request(url, headers=headers)
+            with urllib.request.urlopen(req, timeout=60) as resp:
+                for raw in resp:
+                    line = raw.decode("utf-8", errors="replace").strip()
+                    if not line:
+                        continue
+                    try:
+                        obj = json.loads(line)
+                        _STATS["mem"] = int(obj.get("inuse") or 0)
+                    except Exception:
+                        pass
+        except Exception:
+            time.sleep(3)
+
+
+def _read_live_stats() -> Dict[str, Any]:
+    global _PREV_CONNS, _PREV_TS, _GROUP_RATES
+    conns_count = 0
+    dl_total = 0
+    ul_total = 0
+    try:
+        data = _mihomo_req("GET", "/connections", timeout=3.0) or {}
+        conns = data.get("connections") or []
+        conns_count = len(conns)
+        dl_total = int(data.get("downloadTotal") or 0)
+        ul_total = int(data.get("uploadTotal") or 0)
+        now = time.monotonic()
+        cur_bytes: Dict[str, int] = {}
+        for c in conns:
+            cid = str(c.get("id") or "")
+            tot = int(c.get("download") or 0) + int(c.get("upload") or 0)
+            cur_bytes[cid] = tot
+        dt = now - _PREV_TS if _PREV_TS > 0 else 0.0
+        rates: Dict[str, float] = {}
+        if dt >= 0.4:
+            for c in conns:
+                cid = str(c.get("id") or "")
+                prev = _PREV_CONNS.get(cid, cur_bytes.get(cid, 0))
+                delta = max(0, cur_bytes.get(cid, 0) - prev)
+                if delta <= 0:
+                    continue
+                bps = delta / dt
+                for ch in (c.get("chains") or []):
+                    rates[str(ch)] = rates.get(str(ch), 0.0) + bps
+            _GROUP_RATES = rates
+        _PREV_CONNS = cur_bytes
+        _PREV_TS = now
+    except Exception:
+        pass
+    return {
+        "ok": True,
+        "up": _STATS["up"],
+        "down": _STATS["down"],
+        "mem": _STATS["mem"],
+        "connections": conns_count,
+        "download_total": dl_total,
+        "upload_total": ul_total,
+        "group_rates": {k: round(v) for k, v in _GROUP_RATES.items() if v >= 1},
+    }
+
+
 def _log_listener() -> None:
     while True:
         try:
@@ -425,6 +516,10 @@ class Handler(BaseHTTPRequestHandler):
                 "groups": groups,
                 "nodes": all_nodes[:200],
             })
+            return
+
+        if path == "/api/stats":
+            self._json(_read_live_stats())
             return
 
         if path == "/api/logs":
@@ -680,8 +775,9 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main() -> None:
-    t = threading.Thread(target=_log_listener, daemon=True, name="mihomo-log-stream")
-    t.start()
+    threading.Thread(target=_log_listener, daemon=True, name="mihomo-log-stream").start()
+    threading.Thread(target=_traffic_listener, daemon=True, name="mihomo-traffic-stream").start()
+    threading.Thread(target=_memory_listener, daemon=True, name="mihomo-memory-stream").start()
     server = ThreadingHTTPServer((HOST, PORT), Handler)
     print(f"Mihomo Local Proxy Panel listening on http://{HOST}:{PORT}/")
     server.serve_forever()

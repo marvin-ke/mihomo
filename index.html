@@ -139,6 +139,28 @@
     font-size: 11px; color: var(--muted); margin: 3px 0 6px;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer;
   }
+  .stat-strip { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .stat-pill {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px;
+    padding: 3px 9px; border-radius: 999px; background: #edf3f0; color: var(--text);
+    border: 1px solid var(--border); white-space: nowrap;
+  }
+  .stat-pill b { color: var(--primary); font-weight: 700; }
+  .grp-dots { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; align-items: center; }
+  .grp-dot {
+    width: 9px; height: 9px; border-radius: 50%; background: #d6ded7;
+    display: inline-block; transition: transform .1s;
+  }
+  .grp-dot.ok { background: #166153; }
+  .grp-dot.warn { background: #e0a928; }
+  .grp-dot.bad { background: #b23a32; }
+  .grp-dot.active { box-shadow: 0 0 0 2px #fff, 0 0 0 3.5px #166153; }
+  .grp-rate {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 10.5px;
+    color: var(--muted); flex-shrink: 0; margin-left: 6px;
+  }
+  .grp-rate.live { color: var(--primary); font-weight: 700; }
+  .btn-toggle.on { background: #e6f2ef; border-color: var(--primary); color: var(--primary); font-weight: 600; }
   .grp-bar {
     display: flex; height: 5px; border-radius: 99px; overflow: hidden;
     background: #d6ded7; margin-top: 6px; gap: 1px;
@@ -214,10 +236,17 @@
   </header>
 
   <section class="card">
-    <div class="sec-head" style="margin-bottom:10px">
+    <div class="sec-head" style="margin-bottom:10px;flex-wrap:wrap">
       <div>
         <div class="sec-title">运行状态</div>
         <div class="sec-sub" id="statusText">检测中...</div>
+      </div>
+      <div class="stat-strip" id="statStrip">
+        <span class="stat-pill">连接 <b id="stConns">0</b></span>
+        <span class="stat-pill">↓ <b id="stDown">0 B/s</b></span>
+        <span class="stat-pill">↑ <b id="stUp">0 B/s</b></span>
+        <span class="stat-pill">内存 <b id="stMem">-</b></span>
+        <span class="stat-pill" title="累计下载 / 上传">累计 <span id="stTot">0 B / 0 B</span></span>
       </div>
     </div>
     <div class="modes">
@@ -228,13 +257,17 @@
   </section>
 
   <section class="card">
-    <div class="sec-head" style="margin-bottom:10px">
+    <div class="sec-head" style="margin-bottom:10px;flex-wrap:wrap">
       <div class="sec-title" style="cursor:pointer;display:flex;align-items:center;gap:6px" onclick="toggleGroupSection()">
         <span id="grpSecArrow">▾</span> 节点切换
       </div>
       <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+        <input class="input" id="groupSearch" placeholder="搜索代理组..." oninput="renderGroups(STATE.groups || [])" style="width:140px;padding:4px 8px" />
+        <button class="btn btn-sm btn-toggle" id="btnSortDelay" onclick="toggleSortDelay()">按延迟排序</button>
+        <button class="btn btn-sm btn-toggle" id="btnHideTimeout" onclick="toggleHideTimeout()">隐藏超时</button>
+        <button class="btn btn-sm" id="btnExpandAll" onclick="toggleExpandAll()">全部展开</button>
         <button class="btn btn-sm" onclick="testAllNodes()">⚡ 全部测速</button>
-        <button class="btn btn-sm" onclick="refreshAll()">↻ 刷新节点</button>
+        <button class="btn btn-sm" onclick="refreshAll()">↻ 刷新</button>
       </div>
     </div>
     <div id="groupGridWrap">
@@ -336,6 +369,64 @@ let editingSubName = '';
 let expandedGroups = new Set();
 let groupDelays = {};
 let groupFilters = {};
+let liveRates = {};
+let sortByDelay = localStorage.getItem('mp_sort_delay') === '1';
+let hideTimeout = localStorage.getItem('mp_hide_timeout') === '1';
+
+function fmtBytes(b) {
+  const n = Number(b || 0);
+  if (n < 1024) return `${n} B`;
+  if (n < 1048576) return `${(n / 1024).toFixed(1)} kB`;
+  if (n < 1073741824) return `${(n / 1048576).toFixed(1)} MB`;
+  return `${(n / 1073741824).toFixed(2)} GB`;
+}
+function fmtRate(b) { return b >= 1 ? `${fmtBytes(b)}/s` : '0 B/s'; }
+
+function syncToolbarToggles() {
+  document.getElementById('btnSortDelay')?.classList.toggle('on', sortByDelay);
+  document.getElementById('btnHideTimeout')?.classList.toggle('on', hideTimeout);
+  const allOpen = (STATE.groups || []).length > 0 && (STATE.groups || []).every(g => expandedGroups.has(g.name));
+  const be = document.getElementById('btnExpandAll');
+  if (be) be.textContent = allOpen ? '全部折叠' : '全部展开';
+}
+function toggleSortDelay() {
+  sortByDelay = !sortByDelay;
+  localStorage.setItem('mp_sort_delay', sortByDelay ? '1' : '0');
+  syncToolbarToggles();
+  renderGroups(STATE.groups || []);
+}
+function toggleHideTimeout() {
+  hideTimeout = !hideTimeout;
+  localStorage.setItem('mp_hide_timeout', hideTimeout ? '1' : '0');
+  syncToolbarToggles();
+  renderGroups(STATE.groups || []);
+}
+function toggleExpandAll() {
+  const gs = STATE.groups || [];
+  const allOpen = gs.length > 0 && gs.every(g => expandedGroups.has(g.name));
+  expandedGroups.clear();
+  if (!allOpen) gs.forEach(g => expandedGroups.add(g.name));
+  syncToolbarToggles();
+  renderGroups(gs);
+}
+async function fetchStats() {
+  try {
+    const r = await api('/api/stats');
+    if (!r.ok) return;
+    document.getElementById('stConns').textContent = r.connections ?? 0;
+    document.getElementById('stDown').textContent = fmtRate(r.down || 0);
+    document.getElementById('stUp').textContent = fmtRate(r.up || 0);
+    document.getElementById('stMem').textContent = fmtBytes(r.mem || 0);
+    document.getElementById('stTot').textContent = `${fmtBytes(r.download_total || 0)} / ${fmtBytes(r.upload_total || 0)}`;
+    liveRates = r.group_rates || {};
+    document.querySelectorAll('[data-rate-grp]').forEach(el => {
+      const name = el.getAttribute('data-rate-grp');
+      const v = liveRates[name] || 0;
+      el.textContent = fmtRate(v);
+      el.classList.toggle('live', v >= 1);
+    });
+  } catch (e) {}
+}
 
 function toggleGroupSection() {
   const w = document.getElementById('groupGridWrap');
@@ -454,12 +545,15 @@ function renderGroups(list) {
   const el = document.getElementById('groupGrid');
   const map = STATE.node_provider_map || {};
   const priority = ['手动选择', '节点选择', '自动优选', '故障转移'];
-  const sorted = [...list].sort((a, b) => {
+  const gSearch = (document.getElementById('groupSearch')?.value || '').trim().toLowerCase();
+  const filteredGroups = gSearch ? list.filter(g => g.name.toLowerCase().includes(gSearch) || (g.now || '').toLowerCase().includes(gSearch)) : list;
+  const sorted = [...filteredGroups].sort((a, b) => {
     const ia = priority.indexOf(a.name);
     const ib = priority.indexOf(b.name);
     if (ia !== -1 || ib !== -1) return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
     return a.name.localeCompare(b.name, 'zh-CN');
   });
+  syncToolbarToggles();
   const nodeTypeMap = {};
   const nodeDelayMap = {};
   for (const n of (STATE.nodes || [])) {
@@ -491,17 +585,40 @@ function renderGroups(list) {
     const dCls = curDelay > 0 ? (curDelay < 350 ? 'ok' : curDelay < 800 ? 'warn' : 'bad') : '';
     const dTxt = curDelay > 0 ? `${curDelay}` : '⚡';
 
-    const barHtml = `<div class="grp-bar" title="快 ${okCnt} / 中 ${warnCnt} / 慢或超时 ${badCnt} / 未测 ${naCnt}">
-      ${okCnt ? `<span class="bar-ok" style="width:${(okCnt/total*100).toFixed(1)}%"></span>` : ''}
-      ${warnCnt ? `<span class="bar-warn" style="width:${(warnCnt/total*100).toFixed(1)}%"></span>` : ''}
-      ${badCnt ? `<span class="bar-bad" style="width:${(badCnt/total*100).toFixed(1)}%"></span>` : ''}
-      ${naCnt ? `<span class="bar-na" style="width:${(naCnt/total*100).toFixed(1)}%"></span>` : ''}
-    </div>`;
+    const barHtml = all.length <= 12
+      ? `<div class="grp-dots">${all.map(p => {
+          const d = getDelay(p);
+          const dc = d > 0 ? (d < 350 ? 'ok' : d < 800 ? 'warn' : 'bad') : (d === 0 || d === -1 ? 'bad' : '');
+          const act = p === g.now ? 'active' : '';
+          const dt = d > 0 ? `${d}ms` : (d === 0 || d === -1 ? '超时' : '未测');
+          return `<span class="grp-dot ${dc} ${act}" title="${esc(p)} (${dt})"></span>`;
+        }).join('')}</div>`
+      : `<div class="grp-bar" title="快 ${okCnt} / 中 ${warnCnt} / 慢或超时 ${badCnt} / 未测 ${naCnt}">
+          ${okCnt ? `<span class="bar-ok" style="width:${(okCnt/total*100).toFixed(1)}%"></span>` : ''}
+          ${warnCnt ? `<span class="bar-warn" style="width:${(warnCnt/total*100).toFixed(1)}%"></span>` : ''}
+          ${badCnt ? `<span class="bar-bad" style="width:${(badCnt/total*100).toFixed(1)}%"></span>` : ''}
+          ${naCnt ? `<span class="bar-na" style="width:${(naCnt/total*100).toFixed(1)}%"></span>` : ''}
+        </div>`;
 
     let expandedHtml = '';
     if (isOpen) {
       const q = (groupFilters[g.name] || '').trim().toLowerCase();
-      const filtered = q ? all.filter(p => p.toLowerCase().includes(q) || (map[p] || '').toLowerCase().includes(q)) : all;
+      let filtered = q ? all.filter(p => p.toLowerCase().includes(q) || (map[p] || '').toLowerCase().includes(q)) : [...all];
+      if (hideTimeout) {
+        filtered = filtered.filter(p => {
+          const d = getDelay(p);
+          return p === g.now || !(d === 0 || d === -1);
+        });
+      }
+      if (sortByDelay) {
+        filtered.sort((a, b) => {
+          const da = getDelay(a);
+          const db = getDelay(b);
+          const va = (da > 0) ? da : 999999;
+          const vb = (db > 0) ? db : 999999;
+          return va - vb;
+        });
+      }
       expandedHtml = `
         <div class="node-tiles">
           ${filtered.map(p => {
@@ -535,7 +652,10 @@ function renderGroups(list) {
           <button class="dpill ${dCls}" style="border:none;cursor:pointer;padding:3px 9px" title="点击测试该组延迟" onclick="testGroup('${esc(g.name)}', event)">${dTxt}</button>
         </div>
       </div>
-      <div class="grp-chain" onclick="toggleGroupCard('${esc(g.name)}')" title="${esc(chainText)}">→ ${esc(chainText || '-')}</div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:6px">
+        <div class="grp-chain" style="flex:1;margin:3px 0 6px" onclick="toggleGroupCard('${esc(g.name)}')" title="${esc(chainText)}">→ ${esc(chainText || '-')}</div>
+        <span class="grp-rate ${(liveRates[g.name] || 0) >= 1 ? 'live' : ''}" data-rate-grp="${esc(g.name)}">${fmtRate(liveRates[g.name] || 0)}</span>
+      </div>
       ${isOpen ? expandedHtml : barHtml}
     </div>`;
   }).join('');
@@ -737,7 +857,9 @@ async function testAllNodes() {
 }
 
 refreshAll();
+fetchStats();
 setInterval(fetchLogs, 3000);
+setInterval(fetchStats, 2000);
 </script>
 </body>
 </html>
