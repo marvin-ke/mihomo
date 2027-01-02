@@ -471,6 +471,10 @@ def _provider_data() -> Tuple[List[Dict[str, Any]], Dict[str, str]]:
             "node_count": 0,
             "status": "已停用",
         })
+    order = list(state.get("provider_order") or [])
+    if order:
+        pos = {n: i for i, n in enumerate(order)}
+        out.sort(key=lambda x: (0 if x["name"] in pos else 1, pos.get(x["name"], 9999)))
     return out, node_provider_map
 
 
@@ -774,6 +778,41 @@ class Handler(BaseHTTPRequestHandler):
                 pm[name] = m
                 _write_state(state)
                 return self._json({"ok": True})
+
+            if path == "/api/providers/reorder":
+                name = str(body.get("name") or "").strip()
+                direction = str(body.get("direction") or "").strip()
+                if direction not in ("up", "down"):
+                    return self._json({"ok": False, "error": "无效的排序方向"}, 400)
+                cfg = _load_cfg()
+                state = _read_state()
+                active = cfg.get("proxy-providers") or {}
+                disabled = state.get("disabled_providers") or {}
+                all_names = list(active.keys()) + [k for k in disabled.keys() if k not in active]
+                cur_order = [n for n in (state.get("provider_order") or []) if n in all_names]
+                for n in all_names:
+                    if n not in cur_order:
+                        cur_order.append(n)
+                if name not in cur_order:
+                    return self._json({"ok": False, "error": "未找到该订阅"}, 404)
+                idx = cur_order.index(name)
+                new_idx = idx - 1 if direction == "up" else idx + 1
+                if 0 <= new_idx < len(cur_order):
+                    cur_order[idx], cur_order[new_idx] = cur_order[new_idx], cur_order[idx]
+                state["provider_order"] = cur_order
+                _write_state(state)
+                # Also reorder proxy-providers and proxy-groups[].use in config.yaml
+                new_active = {n: active[n] for n in cur_order if n in active}
+                for k, v in active.items():
+                    if k not in new_active:
+                        new_active[k] = v
+                cfg["proxy-providers"] = new_active
+                for grp in (cfg.get("proxy-groups") or []):
+                    if isinstance(grp, dict) and isinstance(grp.get("use"), list):
+                        u = list(grp["use"])
+                        grp["use"] = sorted(u, key=lambda x: cur_order.index(x) if x in cur_order else 9999)
+                _save_cfg(cfg, reload_core=False)
+                return self._json({"ok": True, "order": cur_order})
 
             if path == "/api/providers/toggle":
                 name = str(body.get("name") or "").strip()

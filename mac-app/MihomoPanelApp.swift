@@ -28,6 +28,7 @@ struct PanelState: Decodable {
     let mode: String
     let mixed_port: Int?
     let delay_cache: [String: Int]?
+    let node_provider_map: [String: String]?
     let providers: [ProviderInfo]?
     let groups: [ProxyGroup]
     let nodes: [ProxyNode]?
@@ -82,6 +83,7 @@ final class MihomoStore: ObservableObject {
     @Published var mode = "rule"
     @Published var groups: [ProxyGroup] = []
     @Published var providers: [ProviderInfo] = []
+    @Published var nodeProviderMap: [String: String] = [:]
     @Published var nodeMap: [String: ProxyNode] = [:]
     @Published var delayCache: [String: Int] = [:]
     @Published var stats = LiveStats(
@@ -205,6 +207,7 @@ final class MihomoStore: ObservableObject {
             }
             self.nodeMap = map
             self.providers = decoded.providers ?? []
+            self.nodeProviderMap = decoded.node_provider_map ?? [:]
             self.delayCache = decoded.delay_cache ?? [:]
         } catch {
             self.online = false
@@ -734,13 +737,17 @@ struct MenuContentView: View {
                 Divider().opacity(0.25)
                 let nodes = group.all.filter { n in
                     if store.searchText.isEmpty { return true }
-                    return n.lowercased().contains(store.searchText.lowercased())
-                        || group.name.lowercased().contains(store.searchText.lowercased())
+                    let q = store.searchText.lowercased()
+                    let prov = (store.nodeProviderMap[n] ?? store.nodeMap[n]?.provider ?? "").lowercased()
+                    return n.lowercased().contains(q)
+                        || prov.contains(q)
+                        || group.name.lowercased().contains(q)
                 }
                 VStack(spacing: 3) {
                     ForEach(nodes, id: \.self) { name in
                         let selected = name == group.now
                         let d = store.delayForItem(name)
+                        let provName = store.nodeProviderMap[name] ?? store.nodeMap[name]?.provider ?? ""
                         HStack(spacing: 6) {
                             Image(systemName: selected ? "checkmark.circle.fill" : "circle")
                                 .font(.system(size: 11))
@@ -750,6 +757,16 @@ struct MenuContentView: View {
                                 .font(.system(size: 11.5, weight: selected ? .semibold : .regular))
                                 .foregroundColor(selected ? Color(red: 0.62, green: 0.91, blue: 0.55) : Color(white: 0.9))
                                 .lineLimit(1)
+
+                            if !provName.isEmpty {
+                                Text(provName)
+                                    .font(.system(size: 8.5, weight: .medium))
+                                    .foregroundColor(.secondary)
+                                    .padding(.horizontal, 4)
+                                    .padding(.vertical, 1)
+                                    .background(RoundedRectangle(cornerRadius: 3.5).fill(Color.white.opacity(0.08)))
+                                    .lineLimit(1)
+                            }
 
                             Spacer()
 
