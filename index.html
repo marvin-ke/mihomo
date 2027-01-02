@@ -9,7 +9,8 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Mihomo Panel" />
   <meta name="theme-color" content="#2a303c" />
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23ffffff'/%3E%3Cpath d='M12 14l13 10h14l13-10v24c0 10-9 16-20 16S12 48 12 38z' fill='%2316a34a'/%3E%3Cpath d='M20 33l8 3-1 4-8-3zm24 0l-8 3 1 4 8-3z' fill='%23ffffff'/%3E%3Cpath d='M28 45l4-4 4 4' fill='none' stroke='%23ffffff' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+  <link rel="icon" type="image/svg+xml"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23ffffff'/%3E%3Cpath d='M12 14l13 10h14l13-10v24c0 10-9 16-20 16S12 48 12 38z' fill='%2316a34a'/%3E%3Cpath d='M20 33l8 3-1 4-8-3zm24 0l-8 3 1 4 8-3z' fill='%23ffffff'/%3E%3Cpath d='M28 45l4-4 4 4' fill='none' stroke='%23ffffff' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
   <title>mihomo-panel</title>
   <style>
     :root,
@@ -1253,6 +1254,8 @@
           onclick="toggleTheme()"><span id="themeIco">☀</span><span class="btn-text" id="themeTxt"> 切换暖白</span></button>
         <button class="btn btn-sm" style="width:100%;justify-content:center" title="刷新数据" onclick="refreshAll()">↻<span
             class="btn-text"> 刷新数据</span></button>
+        <button class="btn btn-sm btn-danger" id="btnSidebarLogout" style="width:100%;justify-content:center;display:none" title="退出登录" onclick="panelLogout()">⎋<span
+            class="btn-text"> 退出登录</span></button>
       </div>
     </aside>
 
@@ -1333,9 +1336,11 @@
       <div class="view-pane" id="pane-conns">
         <section class="card">
           <div class="sec-head" style="flex-wrap:wrap;gap:8px">
-            <div class="sec-title">连接管理 <span id="connCountBadge" style="color:var(--muted);font-weight:400;font-size:12px"></span></div>
+            <div class="sec-title">连接管理 <span id="connCountBadge"
+                style="color:var(--muted);font-weight:400;font-size:12px"></span></div>
             <div style="display:flex;gap:8px;flex-wrap:wrap">
-              <input class="input" id="connFilter" placeholder="搜索域名 / 规则 / 节点..." oninput="renderConns()" style="width:200px" />
+              <input class="input" id="connFilter" placeholder="搜索域名 / 规则 / 节点..." oninput="renderConns()"
+                style="width:200px" />
               <button class="btn btn-sm" id="btnConnPause" onclick="toggleConnPause()">⏸ 暂停</button>
               <button class="btn btn-sm" onclick="fetchConns(true)">↻ 刷新</button>
               <button class="btn btn-sm btn-danger" onclick="closeConn('')">✕ 全部断开</button>
@@ -1361,7 +1366,8 @@
               </select>
               <input class="input" id="logFilter" placeholder="过滤日志..." oninput="fetchLogs()" style="width:180px" />
               <button class="btn btn-sm" id="btnLogPause" onclick="toggleLogPause()">⏸ 暂停</button>
-              <button class="btn btn-sm btn-toggle active" id="btnLogScroll" onclick="toggleLogAutoScroll()">↓ 自动滚底</button>
+              <button class="btn btn-sm btn-toggle active" id="btnLogScroll" onclick="toggleLogAutoScroll()">↓
+                自动滚底</button>
               <a class="btn btn-sm" href="/api/logs/export">↓ 导出今天</a>
             </div>
           </div>
@@ -1382,17 +1388,46 @@
       <div class="view-pane" id="pane-sys">
         <section class="card">
           <div class="sec-head">
-            <div class="sec-title">系统设置 <span id="sysVersion" style="color:var(--muted);font-weight:400;font-size:12px"></span></div>
+            <div class="sec-title">系统设置 <span id="sysVersion"
+                style="color:var(--muted);font-weight:400;font-size:12px"></span></div>
             <button class="btn btn-sm" onclick="fetchSysConfig()">↻ 刷新</button>
           </div>
           <div class="sys-grid" id="sysToggles">
-            <div class="sys-card"><div><div class="sys-label">统一延迟</div><div class="sys-desc">unified-delay</div></div><label class="switch"><input type="checkbox" id="sysUnifiedDelay" onchange="patchSysConfig({'unified-delay': this.checked})"><span class="slider"></span></label></div>
-            <div class="sys-card"><div><div class="sys-label">TCP 并发</div><div class="sys-desc">tcp-concurrent</div></div><label class="switch"><input type="checkbox" id="sysTcpConcurrent" onchange="patchSysConfig({'tcp-concurrent': this.checked})"><span class="slider"></span></label></div>
-            <div class="sys-card"><div><div class="sys-label">IPv6</div><div class="sys-desc">允许 IPv6 流量</div></div><label class="switch"><input type="checkbox" id="sysIpv6" onchange="patchSysConfig({'ipv6': this.checked})"><span class="slider"></span></label></div>
-            <div class="sys-card"><div><div class="sys-label">允许局域网</div><div class="sys-desc">allow-lan</div></div><label class="switch"><input type="checkbox" id="sysAllowLan" onchange="patchSysConfig({'allow-lan': this.checked})"><span class="slider"></span></label></div>
             <div class="sys-card">
-              <div><div class="sys-label">日志级别</div><div class="sys-desc">log-level</div></div>
-              <select class="input" id="sysLogLevel" style="width:96px" onchange="patchSysConfig({'log-level': this.value})">
+              <div>
+                <div class="sys-label">统一延迟</div>
+                <div class="sys-desc">unified-delay</div>
+              </div><label class="switch"><input type="checkbox" id="sysUnifiedDelay"
+                  onchange="patchSysConfig({'unified-delay': this.checked})"><span class="slider"></span></label>
+            </div>
+            <div class="sys-card">
+              <div>
+                <div class="sys-label">TCP 并发</div>
+                <div class="sys-desc">tcp-concurrent</div>
+              </div><label class="switch"><input type="checkbox" id="sysTcpConcurrent"
+                  onchange="patchSysConfig({'tcp-concurrent': this.checked})"><span class="slider"></span></label>
+            </div>
+            <div class="sys-card">
+              <div>
+                <div class="sys-label">IPv6</div>
+                <div class="sys-desc">允许 IPv6 流量</div>
+              </div><label class="switch"><input type="checkbox" id="sysIpv6"
+                  onchange="patchSysConfig({'ipv6': this.checked})"><span class="slider"></span></label>
+            </div>
+            <div class="sys-card">
+              <div>
+                <div class="sys-label">允许局域网</div>
+                <div class="sys-desc">allow-lan</div>
+              </div><label class="switch"><input type="checkbox" id="sysAllowLan"
+                  onchange="patchSysConfig({'allow-lan': this.checked})"><span class="slider"></span></label>
+            </div>
+            <div class="sys-card">
+              <div>
+                <div class="sys-label">日志级别</div>
+                <div class="sys-desc">log-level</div>
+              </div>
+              <select class="input" id="sysLogLevel" style="width:96px"
+                onchange="patchSysConfig({'log-level': this.value})">
                 <option value="silent">silent</option>
                 <option value="error">error</option>
                 <option value="warning">warning</option>
@@ -1400,7 +1435,12 @@
                 <option value="debug">debug</option>
               </select>
             </div>
-            <div class="sys-card"><div><div class="sys-label">监听端口</div><div class="sys-desc" id="sysPortsDesc">-</div></div></div>
+            <div class="sys-card">
+              <div>
+                <div class="sys-label">监听端口</div>
+                <div class="sys-desc" id="sysPortsDesc">-</div>
+              </div>
+            </div>
           </div>
           <div class="sec-title" style="margin:6px 0 10px;font-size:13px">运维快捷操作</div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
@@ -1410,7 +1450,8 @@
             <button class="btn btn-sm" onclick="runSysAction('reload_config')">↻ 重载配置</button>
             <button class="btn btn-sm btn-danger" onclick="runSysAction('restart_core')">⚡ 重启内核</button>
           </div>
-          <div class="sec-title" style="margin:18px 0 8px;font-size:13px">登录密码保护 <span id="authStatusBadge" class="badge-prov" style="font-weight:400"></span></div>
+          <div class="sec-title" style="margin:18px 0 8px;font-size:13px">登录密码保护 <span id="authStatusBadge"
+              class="badge-prov" style="font-weight:400"></span></div>
           <div class="sys-desc" style="margin-bottom:10px">设置后访问网页需输入账号密码（HTTP Basic Auth，反代到公网时建议配合 HTTPS 开启）。</div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
             <input class="input" id="authUser" placeholder="用户名（默认 admin）" style="width:160px" />
@@ -1561,7 +1602,9 @@
         if (ab) ab.textContent = a.enabled ? (a.via_env ? '已启用（环境变量）' : '已启用') : '未开启（免密）';
         const au = document.getElementById('authUser');
         if (au && !au.value) au.value = a.user || 'admin';
-      } catch (e) {}
+        const sbOut = document.getElementById('btnSidebarLogout');
+        if (sbOut) sbOut.style.display = a.enabled ? '' : 'none';
+      } catch (e) { }
     }
     async function savePanelAuth() {
       const user = (document.getElementById('authUser').value || '').trim() || 'admin';
@@ -1614,7 +1657,7 @@
         const badge = document.getElementById('connCountBadge');
         if (badge) badge.textContent = `· ${r.count || 0} 条活跃 · 累计 ↓${fmtBytes(r.download_total)} / ↑${fmtBytes(r.upload_total)}`;
         renderConns();
-      } catch (e) {}
+      } catch (e) { }
     }
     function renderConns() {
       const el = document.getElementById('connList');
@@ -2263,6 +2306,7 @@
     applyGroupView();
     switchTab(activeTab);
     refreshAll();
+    fetchSysConfig();
     fetchStats();
     setInterval(fetchLogs, 3000);
     setInterval(fetchStats, 2000);
