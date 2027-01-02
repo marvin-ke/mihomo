@@ -96,6 +96,16 @@ final class MihomoStore: ObservableObject {
     @Published var searchText = ""
     @Published var statusMessage: String?
     @Published var showSettings = false
+    @Published var panelWidth: Double {
+        didSet {
+            UserDefaults.standard.set(panelWidth, forKey: "panelWidth")
+        }
+    }
+    @Published var panelListHeight: Double {
+        didSet {
+            UserDefaults.standard.set(panelListHeight, forKey: "panelListHeight")
+        }
+    }
     @Published var showSpeedInMenuBar: Bool {
         didSet {
             UserDefaults.standard.set(showSpeedInMenuBar, forKey: "showSpeedInMenuBar")
@@ -109,6 +119,10 @@ final class MihomoStore: ObservableObject {
     init() {
         let saved = UserDefaults.standard.string(forKey: "panelURL") ?? "http://10.0.0.205:9988"
         self.panelURLString = saved
+        let savedW = UserDefaults.standard.double(forKey: "panelWidth")
+        self.panelWidth = savedW >= 360 ? min(760, savedW) : 430
+        let savedH = UserDefaults.standard.double(forKey: "panelListHeight")
+        self.panelListHeight = savedH >= 260 ? min(860, savedH) : 460
         self.showSpeedInMenuBar = UserDefaults.standard.object(forKey: "showSpeedInMenuBar") as? Bool ?? true
 
         let cfg = URLSessionConfiguration.ephemeral
@@ -392,6 +406,7 @@ func delayText(_ delay: Int?) -> String {
 struct MenuContentView: View {
     @ObservedObject var store: MihomoStore
     @State private var draftURL = ""
+    @State private var dragStartSize: CGSize?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -419,7 +434,7 @@ struct MenuContentView: View {
 
             footerSection
         }
-        .frame(width: 360)
+        .frame(width: store.panelWidth)
         .background(Color(red: 0.16, green: 0.19, blue: 0.24)) // zashboard dim
         .foregroundColor(Color(white: 0.93))
         .onAppear {
@@ -662,7 +677,7 @@ struct MenuContentView: View {
                 .padding(.horizontal, 12)
                 .padding(.bottom, 10)
             }
-            .frame(height: 310)
+            .frame(height: store.panelListHeight)
         }
     }
 
@@ -836,6 +851,8 @@ struct MenuContentView: View {
                     .padding(.top, 4)
             }
             HStack(spacing: 8) {
+                resizeGrip
+
                 Button {
                     if let url = store.panelURL {
                         NSWorkspace.shared.open(url)
@@ -869,9 +886,42 @@ struct MenuContentView: View {
                 }
                 .buttonStyle(.plain)
             }
-            .padding(.horizontal, 14)
+            .padding(.leading, 8)
+            .padding(.trailing, 14)
             .padding(.vertical, 9)
         }
+    }
+
+    private var resizeGrip: some View {
+        Image(systemName: "arrow.down.left.and.arrow.up.right")
+            .font(.system(size: 9.5, weight: .semibold))
+            .foregroundColor(.secondary.opacity(0.75))
+            .frame(width: 18, height: 18)
+            .background(RoundedRectangle(cornerRadius: 4).fill(Color.white.opacity(0.06)))
+            .help("拖动调整窗口大小（双击恢复默认 430×460）")
+            .contentShape(Rectangle())
+            .onTapGesture(count: 2) {
+                withAnimation(.easeInOut(duration: 0.15)) {
+                    store.panelWidth = 430
+                    store.panelListHeight = 460
+                }
+            }
+            .gesture(
+                DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                    .onChanged { value in
+                        if dragStartSize == nil {
+                            dragStartSize = CGSize(width: store.panelWidth, height: store.panelListHeight)
+                        }
+                        guard let start = dragStartSize else { return }
+                        let newW = start.width - value.translation.width
+                        let newH = start.height + value.translation.height
+                        store.panelWidth = min(760, max(360, newW))
+                        store.panelListHeight = min(860, max(260, newH))
+                    }
+                    .onEnded { _ in
+                        dragStartSize = nil
+                    }
+            )
     }
 }
 
