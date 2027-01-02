@@ -691,6 +691,31 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(raw)
             return
 
+        if path == "/api/health":
+            self._json({"ok": True, "has_zashboard_backup": False})
+            return
+
+        if path == "/api/subscriptions":
+            providers, _ = _provider_data()
+            subs = []
+            for p in providers:
+                subs.append({
+                    "id": p.get("name", ""),
+                    "name": p.get("name", ""),
+                    "url": p.get("url", ""),
+                    "active": bool(p.get("enabled", True)),
+                    "count": p.get("count", 0),
+                    "subscriptionInfo": p.get("subscriptionInfo") or {},
+                    "updated": p.get("updated", ""),
+                })
+            self._json({"ok": True, "subscriptions": subs})
+            return
+
+        if path == "/api/rules":
+            state = _read_state()
+            self._json({"ok": True, "rules": state.get("custom_rules") or []})
+            return
+
         if path == "/api/state":
             try:
                 configs = _mihomo_req("GET", "/configs", timeout=5.0)
@@ -1210,6 +1235,10 @@ class Handler(BaseHTTPRequestHandler):
                     _restore_selections(selections)
                     return self._json({"ok": True, "message": "内核已重启"})
                 return self._json({"ok": False, "error": "未知操作"}, 400)
+
+            if path == "/api/apply":
+                _reload_core()
+                return self._json({"ok": True})
 
             if path == "/api/rules/save":
                 rules = body.get("rules") or []
