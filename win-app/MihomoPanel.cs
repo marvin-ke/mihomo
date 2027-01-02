@@ -17,8 +17,8 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Mihomo Panel")]
 [assembly: AssemblyProduct("Mihomo Panel")]
-[assembly: AssemblyVersion("1.1.0.0")]
-[assembly: AssemblyFileVersion("1.1.0.0")]
+[assembly: AssemblyVersion("1.2.0.0")]
+[assembly: AssemblyFileVersion("1.2.0.0")]
 
 namespace MihomoPanelWin
 {
@@ -57,21 +57,26 @@ namespace MihomoPanelWin
 
     static class Theme
     {
-        // Windows 11 Fluent Dark palette (matches Start Menu screenshot)
-        public static readonly Color Bg = Color.FromArgb(31, 31, 31);           // #1f1f1f
-        public static readonly Color Surface = Color.FromArgb(42, 42, 42);      // #2a2a2a
-        public static readonly Color SurfaceHover = Color.FromArgb(52, 52, 52); // #343434
-        public static readonly Color Inner = Color.FromArgb(35, 35, 35);        // #232323
-        public static readonly Color InputBg = Color.FromArgb(24, 24, 24);      // #181818
-        public static readonly Color Border = Color.FromArgb(56, 56, 56);       // #383838
-        public static readonly Color Accent = Color.FromArgb(124, 224, 138);    // #7ce08a (mint-emerald)
-        public static readonly Color AccentSoft = Color.FromArgb(34, 124, 224, 138);
-        public static readonly Color AccentInk = Color.FromArgb(14, 34, 18);
-        public static readonly Color Amber = Color.FromArgb(245, 190, 96);
-        public static readonly Color Danger = Color.FromArgb(242, 122, 122);
-        public static readonly Color Text = Color.FromArgb(242, 242, 242);
-        public static readonly Color Muted = Color.FromArgb(156, 160, 168);
-        public static readonly Color PillBg = Color.FromArgb(58, 58, 58);
+        // UI/UX Pro Max — Minimalism & Swiss Style · Shield Dark + Connected Green
+        public static readonly Color Bg = Color.FromArgb(15, 23, 42);             // #0F172A
+        public static readonly Color Surface = Color.FromArgb(25, 33, 52);        // #192134
+        public static readonly Color SurfaceHover = Color.FromArgb(33, 44, 69);   // #212C45
+        public static readonly Color Inner = Color.FromArgb(16, 25, 46);          // #10192E
+        public static readonly Color InputBg = Color.FromArgb(12, 19, 36);        // #0C1324
+        public static readonly Color Border = Color.FromArgb(46, 58, 82);         // subtle hairline
+        public static readonly Color BorderStrong = Color.FromArgb(68, 84, 114);
+        public static readonly Color Accent = Color.FromArgb(34, 197, 94);        // #22C55E
+        public static readonly Color AccentSoft = Color.FromArgb(36, 34, 197, 94);
+        public static readonly Color AccentBorder = Color.FromArgb(110, 34, 197, 94);
+        public static readonly Color AccentInk = Color.FromArgb(15, 23, 42);      // #0F172A
+        public static readonly Color Amber = Color.FromArgb(245, 158, 11);        // #F59E0B
+        public static readonly Color AmberSoft = Color.FromArgb(32, 245, 158, 11);
+        public static readonly Color Danger = Color.FromArgb(239, 68, 68);        // #EF4444
+        public static readonly Color DangerSoft = Color.FromArgb(32, 239, 68, 68);
+        public static readonly Color Text = Color.FromArgb(248, 250, 252);        // #F8FAFC
+        public static readonly Color Muted = Color.FromArgb(148, 163, 184);       // #94A3B8
+        public static readonly Color Subtle = Color.FromArgb(100, 116, 139);      // #64748B
+        public static readonly Color PillBg = Color.FromArgb(42, 54, 78);
 
         public static Color DelayColor(int? delay)
         {
@@ -80,6 +85,15 @@ namespace MihomoPanelWin
             if (delay.Value < 250) return Accent;
             if (delay.Value < 500) return Amber;
             return Danger;
+        }
+
+        public static Color DelayBg(int? delay)
+        {
+            if (!delay.HasValue) return InputBg;
+            if (delay.Value <= 0) return DangerSoft;
+            if (delay.Value < 250) return AccentSoft;
+            if (delay.Value < 500) return AmberSoft;
+            return DangerSoft;
         }
 
         public static string DelayText(int? delay)
@@ -107,14 +121,80 @@ namespace MihomoPanelWin
             p.CloseFigure();
             return p;
         }
+
+        public static void DrawCatLogo(Graphics g, Rectangle bounds, Color fill, Color cutout)
+        {
+            float sx = bounds.Width / 18f;
+            float sy = bounds.Height / 18f;
+            float ox = bounds.X;
+            float oy = bounds.Y;
+            PointF[] earPts = new PointF[]
+            {
+                new PointF(ox + 2.2f * sx, oy + 2.4f * sy),
+                new PointF(ox + 6.1f * sx, oy + 5.4f * sy),
+                new PointF(ox + 11.9f * sx, oy + 5.4f * sy),
+                new PointF(ox + 15.8f * sx, oy + 2.4f * sy),
+                new PointF(ox + 15.8f * sx, oy + 10.6f * sy),
+            };
+            using (GraphicsPath body = new GraphicsPath())
+            {
+                body.AddLines(earPts);
+                body.AddBezier(
+                    ox + 15.8f * sx, oy + 10.6f * sy,
+                    ox + 15.8f * sx, oy + 13.9f * sy,
+                    ox + 12.6f * sx, oy + 15.8f * sy,
+                    ox + 9.0f * sx, oy + 15.8f * sy
+                );
+                body.AddBezier(
+                    ox + 9.0f * sx, oy + 15.8f * sy,
+                    ox + 5.4f * sx, oy + 15.8f * sy,
+                    ox + 2.2f * sx, oy + 13.9f * sy,
+                    ox + 2.2f * sx, oy + 10.6f * sy
+                );
+                body.CloseFigure();
+                using (SolidBrush br = new SolidBrush(fill))
+                    g.FillPath(br, body);
+            }
+            using (SolidBrush eyeBr = new SolidBrush(cutout))
+            {
+                PointF[] le = new PointF[]
+                {
+                    new PointF(ox + 5.1f * sx, oy + 8.8f * sy),
+                    new PointF(ox + 7.6f * sx, oy + 9.7f * sy),
+                    new PointF(ox + 7.2f * sx, oy + 10.7f * sy),
+                    new PointF(ox + 4.8f * sx, oy + 9.8f * sy),
+                };
+                PointF[] re = new PointF[]
+                {
+                    new PointF(ox + 12.9f * sx, oy + 8.8f * sy),
+                    new PointF(ox + 10.4f * sx, oy + 9.7f * sy),
+                    new PointF(ox + 10.8f * sx, oy + 10.7f * sy),
+                    new PointF(ox + 13.2f * sx, oy + 9.8f * sy),
+                };
+                g.FillPolygon(eyeBr, le);
+                g.FillPolygon(eyeBr, re);
+            }
+            using (Pen chPen = new Pen(cutout, Math.Max(1.2f, 1.3f * sx)))
+            {
+                chPen.StartCap = LineCap.Round;
+                chPen.EndCap = LineCap.Round;
+                chPen.LineJoin = LineJoin.Round;
+                g.DrawLines(chPen, new PointF[]
+                {
+                    new PointF(ox + 7.6f * sx, oy + 13.0f * sy),
+                    new PointF(ox + 9.0f * sx, oy + 11.7f * sy),
+                    new PointF(ox + 10.4f * sx, oy + 13.0f * sy),
+                });
+            }
+        }
     }
 
     class AppSettings
     {
         public string PanelUrl = "http://10.0.0.205:9988";
-        public int Width = 0;   // 0 = auto default (440 * DPI)
-        public int Height = 0;  // 0 = auto default (680 * DPI)
-        public int Version = 2;
+        public int Width = 0;
+        public int Height = 0;
+        public int Version = 3;
 
         private static string SettingsPath
         {
@@ -144,7 +224,7 @@ namespace MihomoPanelWin
                         if (d.ContainsKey("PanelUrl") && d["PanelUrl"] != null)
                             s.PanelUrl = d["PanelUrl"].ToString().Trim();
                         int ver = d.ContainsKey("Version") ? ToInt(d["Version"], 1) : 1;
-                        if (ver >= 2)
+                        if (ver >= 3)
                         {
                             if (d.ContainsKey("Width")) s.Width = ToInt(d["Width"], 0);
                             if (d.ContainsKey("Height")) s.Height = ToInt(d["Height"], 0);
@@ -162,7 +242,7 @@ namespace MihomoPanelWin
             {
                 JavaScriptSerializer js = new JavaScriptSerializer();
                 Dictionary<string, object> d = new Dictionary<string, object>();
-                d["Version"] = 2;
+                d["Version"] = 3;
                 d["PanelUrl"] = PanelUrl;
                 d["Width"] = Width;
                 d["Height"] = Height;
@@ -335,9 +415,7 @@ namespace MihomoPanelWin
             req.ReadWriteTimeout = timeoutMs;
             using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
             using (StreamReader sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
-            {
                 return sr.ReadToEnd();
-            }
         }
 
         public static string HttpPostJson(string url, Dictionary<string, object> payload, int timeoutMs)
@@ -351,14 +429,10 @@ namespace MihomoPanelWin
             req.Timeout = timeoutMs;
             req.ReadWriteTimeout = timeoutMs;
             using (Stream reqStream = req.GetRequestStream())
-            {
                 reqStream.Write(bytes, 0, bytes.Length);
-            }
             using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
             using (StreamReader sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
-            {
                 return sr.ReadToEnd();
-            }
         }
 
         public static bool IsAutoStartEnabled()
@@ -405,22 +479,22 @@ namespace MihomoPanelWin
 
     class DarkColorTable : ProfessionalColorTable
     {
-        public override Color ToolStripDropDownBackground { get { return Color.FromArgb(40, 40, 40); } }
-        public override Color MenuBorder { get { return Color.FromArgb(62, 62, 62); } }
+        public override Color ToolStripDropDownBackground { get { return Theme.Surface; } }
+        public override Color MenuBorder { get { return Theme.Border; } }
         public override Color MenuItemBorder { get { return Color.Transparent; } }
         public override Color MenuItemSelected { get { return Theme.SurfaceHover; } }
         public override Color MenuItemSelectedGradientBegin { get { return Theme.SurfaceHover; } }
         public override Color MenuItemSelectedGradientEnd { get { return Theme.SurfaceHover; } }
         public override Color MenuItemPressedGradientBegin { get { return Theme.Inner; } }
         public override Color MenuItemPressedGradientEnd { get { return Theme.Inner; } }
-        public override Color ImageMarginGradientBegin { get { return Color.FromArgb(40, 40, 40); } }
-        public override Color ImageMarginGradientMiddle { get { return Color.FromArgb(40, 40, 40); } }
-        public override Color ImageMarginGradientEnd { get { return Color.FromArgb(40, 40, 40); } }
-        public override Color SeparatorDark { get { return Color.FromArgb(60, 60, 60); } }
-        public override Color SeparatorLight { get { return Color.FromArgb(40, 40, 40); } }
-        public override Color CheckBackground { get { return Color.FromArgb(40, 124, 224, 138); } }
-        public override Color CheckSelectedBackground { get { return Color.FromArgb(60, 124, 224, 138); } }
-        public override Color CheckPressedBackground { get { return Color.FromArgb(60, 124, 224, 138); } }
+        public override Color ImageMarginGradientBegin { get { return Theme.Surface; } }
+        public override Color ImageMarginGradientMiddle { get { return Theme.Surface; } }
+        public override Color ImageMarginGradientEnd { get { return Theme.Surface; } }
+        public override Color SeparatorDark { get { return Theme.Border; } }
+        public override Color SeparatorLight { get { return Theme.Surface; } }
+        public override Color CheckBackground { get { return Theme.AccentSoft; } }
+        public override Color CheckSelectedBackground { get { return Color.FromArgb(60, 34, 197, 94); } }
+        public override Color CheckPressedBackground { get { return Color.FromArgb(60, 34, 197, 94); } }
     }
 
     class DarkMenuRenderer : ToolStripProfessionalRenderer
@@ -451,7 +525,7 @@ namespace MihomoPanelWin
     {
         public Color FillColor = Theme.Surface;
         public Color BorderColor = Theme.Border;
-        public int Radius = 8;
+        public int Radius = 9;
 
         protected override void OnPaint(PaintEventArgs e)
         {
@@ -476,7 +550,7 @@ namespace MihomoPanelWin
         public Color InactiveBg = Theme.Surface;
         public Color InactiveFg = Theme.Text;
         public Color HoverBg = Theme.SurfaceHover;
-        public int Radius = 7;
+        public int Radius = 8;
         private bool _hover = false;
 
         public PillButton()
@@ -505,12 +579,82 @@ namespace MihomoPanelWin
                 e.Graphics.FillPath(br, p);
                 if (!Active)
                 {
-                    using (Pen pen = new Pen(Theme.Border, 1f))
+                    using (Pen pen = new Pen(_hover ? Theme.BorderStrong : Theme.Border, 1f))
                         e.Graphics.DrawPath(pen, p);
                 }
             }
             TextRenderer.DrawText(e.Graphics, this.Text, this.Font, r, fg,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+        }
+    }
+
+    class VectorIconButton : Control
+    {
+        public string IconKind = "refresh"; // refresh, gear, close
+        public Color IconColor = Theme.Muted;
+        public Color HoverIconColor = Theme.Text;
+        private bool _hover = false;
+
+        public VectorIconButton()
+        {
+            this.DoubleBuffered = true;
+            this.SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+            this.Cursor = Cursors.Hand;
+        }
+
+        protected override void OnMouseEnter(EventArgs e) { _hover = true; Invalidate(); base.OnMouseEnter(e); }
+        protected override void OnMouseLeave(EventArgs e) { _hover = false; Invalidate(); base.OnMouseLeave(e); }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.Clear(this.Parent != null ? this.Parent.BackColor : Theme.Inner);
+
+            if (_hover)
+            {
+                Rectangle bg = new Rectangle(2, 2, this.Width - 5, this.Height - 5);
+                using (GraphicsPath bp = Theme.RoundRect(bg, 6))
+                using (SolidBrush br = new SolidBrush(Theme.SurfaceHover))
+                    g.FillPath(br, bp);
+            }
+
+            float cx = this.Width / 2f;
+            float cy = this.Height / 2f;
+            float r = Math.Min(this.Width, this.Height) * 0.22f;
+            Color col = _hover ? HoverIconColor : IconColor;
+            using (Pen pen = new Pen(col, Math.Max(1.5f, this.Width * 0.055f)))
+            {
+                pen.StartCap = LineCap.Round;
+                pen.EndCap = LineCap.Round;
+                pen.LineJoin = LineJoin.Round;
+                if (IconKind == "close")
+                {
+                    g.DrawLine(pen, cx - r, cy - r, cx + r, cy + r);
+                    g.DrawLine(pen, cx + r, cy - r, cx - r, cy + r);
+                }
+                else if (IconKind == "refresh")
+                {
+                    g.DrawArc(pen, cx - r, cy - r, r * 2, r * 2, -65, 295);
+                    float ax = cx + (float)(r * Math.Cos(-65 * Math.PI / 180));
+                    float ay = cy + (float)(r * Math.Sin(-65 * Math.PI / 180));
+                    g.DrawLine(pen, ax, ay, ax - r * 0.55f, ay - r * 0.1f);
+                    g.DrawLine(pen, ax, ay, ax + r * 0.08f, ay - r * 0.58f);
+                }
+                else if (IconKind == "gear")
+                {
+                    g.DrawEllipse(pen, cx - r * 0.52f, cy - r * 0.52f, r * 1.04f, r * 1.04f);
+                    for (int i = 0; i < 6; i++)
+                    {
+                        double a = i * Math.PI / 3.0;
+                        float x1 = cx + (float)(Math.Cos(a) * r * 0.72f);
+                        float y1 = cy + (float)(Math.Sin(a) * r * 0.72f);
+                        float x2 = cx + (float)(Math.Cos(a) * r * 1.05f);
+                        float y2 = cy + (float)(Math.Sin(a) * r * 1.05f);
+                        g.DrawLine(pen, x1, y1, x2, y2);
+                    }
+                }
+            }
         }
     }
 
@@ -540,7 +684,7 @@ namespace MihomoPanelWin
             Rectangle r = new Rectangle(0, 0, Math.Max(1, this.Width - 1), Math.Max(1, this.Height - 1));
             int rad = Math.Max(1, r.Height / 2);
             using (GraphicsPath bgp = Theme.RoundRect(r, rad))
-            using (SolidBrush bg = new SolidBrush(Color.FromArgb(46, 255, 255, 255)))
+            using (SolidBrush bg = new SolidBrush(Color.FromArgb(40, 255, 255, 255)))
                 e.Graphics.FillPath(bg, bgp);
 
             int fw = (int)Math.Round(r.Width * _ratio);
@@ -570,13 +714,13 @@ namespace MihomoPanelWin
         private class HitBox
         {
             public Rectangle Rect;
-            public string Kind; // "group", "node", "delay"
+            public string Kind;
             public string Group;
             public string Target;
         }
 
         private List<HitBox> _hits = new List<HitBox>();
-        private int _hoverIdx = -1;
+        private HitBox _hovered = null;
 
         public GroupListCanvas(float dpi)
         {
@@ -703,15 +847,15 @@ namespace MihomoPanelWin
         {
             List<GroupModel> gs = FilteredGroups();
             int y = S(4);
-            int hdrH = S(56);
-            int nodeH = S(32);
+            int hdrH = S(58);
+            int nodeH = S(34);
             for (int i = 0; i < gs.Count; i++)
             {
                 int h = hdrH;
                 if (gs[i].Name == _expanded)
                 {
                     List<string> ns = SortedNodesFor(gs[i]);
-                    h += S(6) + ns.Count * (nodeH + S(3)) + S(6);
+                    h += S(6) + ns.Count * (nodeH + S(4)) + S(6);
                 }
                 y += h + S(8);
             }
@@ -725,40 +869,33 @@ namespace MihomoPanelWin
             Invalidate();
         }
 
-        protected override void OnScroll(ScrollEventArgs se)
-        {
-            base.OnScroll(se);
-            Invalidate();
-        }
-
-        protected override void OnMouseWheel(MouseEventArgs e)
-        {
-            base.OnMouseWheel(e);
-            Invalidate();
-        }
+        protected override void OnScroll(ScrollEventArgs se) { base.OnScroll(se); Invalidate(); }
+        protected override void OnMouseWheel(MouseEventArgs e) { base.OnMouseWheel(e); Invalidate(); }
 
         protected override void OnMouseMove(MouseEventArgs e)
         {
-            int found = -1;
+            HitBox found = null;
             for (int i = _hits.Count - 1; i >= 0; i--)
             {
                 if (_hits[i].Rect.Contains(e.Location))
                 {
-                    found = i;
+                    found = _hits[i];
                     break;
                 }
             }
-            if (found != _hoverIdx)
+            bool changed = (found == null) != (_hovered == null)
+                || (found != null && _hovered != null && (found.Kind != _hovered.Kind || found.Group != _hovered.Group || found.Target != _hovered.Target));
+            if (changed)
             {
-                _hoverIdx = found;
-                this.Cursor = found >= 0 ? Cursors.Hand : Cursors.Default;
+                _hovered = found;
+                this.Cursor = found != null ? Cursors.Hand : Cursors.Default;
                 Invalidate();
             }
         }
 
         protected override void OnMouseLeave(EventArgs e)
         {
-            _hoverIdx = -1;
+            _hovered = null;
             this.Cursor = Cursors.Default;
             Invalidate();
         }
@@ -771,15 +908,17 @@ namespace MihomoPanelWin
                 HitBox hb = _hits[i];
                 if (hb.Rect.Contains(e.Location))
                 {
-                    if (hb.Kind == "delay" && OnTestNode != null)
-                        OnTestNode(hb.Target);
-                    else if (hb.Kind == "node" && OnSelectNode != null)
-                        OnSelectNode(hb.Group, hb.Target);
-                    else if (hb.Kind == "group" && OnToggleGroup != null)
-                        OnToggleGroup(hb.Group);
+                    if (hb.Kind == "delay" && OnTestNode != null) OnTestNode(hb.Target);
+                    else if (hb.Kind == "node" && OnSelectNode != null) OnSelectNode(hb.Group, hb.Target);
+                    else if (hb.Kind == "group" && OnToggleGroup != null) OnToggleGroup(hb.Group);
                     return;
                 }
             }
+        }
+
+        private bool IsHovered(string kind, string grp, string target)
+        {
+            return _hovered != null && _hovered.Kind == kind && _hovered.Group == grp && _hovered.Target == target;
         }
 
         protected override void OnPaint(PaintEventArgs e)
@@ -806,50 +945,51 @@ namespace MihomoPanelWin
             int scrollY = this.AutoScrollPosition.Y;
             int padX = S(12);
             int cardW = Math.Max(S(240), this.ClientSize.Width - padX * 2);
-            int hdrH = S(56);
-            int nodeH = S(32);
+            int hdrH = S(58);
+            int nodeH = S(34);
             int y = S(4) + scrollY;
 
-            using (Font fTitle = new Font("Microsoft YaHei UI", 9.5f, FontStyle.Bold))
+            using (Font fTitle = new Font("Microsoft YaHei UI", 9.6f, FontStyle.Bold))
             using (Font fSub = new Font("Microsoft YaHei UI", 8.2f))
-            using (Font fMono = new Font("Consolas", 8.5f, FontStyle.Bold))
+            using (Font fMono = new Font("Consolas", 8.4f, FontStyle.Bold))
+            using (Font fCount = new Font("Consolas", 7.6f, FontStyle.Bold))
             using (Font fBadge = new Font("Microsoft YaHei UI", 7.2f, FontStyle.Bold))
-            using (Font fNode = new Font("Microsoft YaHei UI", 8.6f))
-            using (Font fNodeSel = new Font("Microsoft YaHei UI", 8.6f, FontStyle.Bold))
+            using (Font fNode = new Font("Microsoft YaHei UI", 8.7f))
+            using (Font fNodeSel = new Font("Microsoft YaHei UI", 8.7f, FontStyle.Bold))
             {
                 for (int i = 0; i < groups.Count; i++)
                 {
                     GroupModel gm = groups[i];
                     bool exp = (gm.Name == _expanded);
                     List<string> nodes = exp ? SortedNodesFor(gm) : new List<string>();
-                    int cardH = hdrH + (exp ? S(6) + nodes.Count * (nodeH + S(3)) + S(6) : 0);
+                    int cardH = hdrH + (exp ? S(6) + nodes.Count * (nodeH + S(4)) + S(6) : 0);
 
-                    if (y + cardH >= -20 && y <= this.ClientSize.Height + 20)
+                    if (y + cardH >= -24 && y <= this.ClientSize.Height + 24)
                     {
                         Rectangle cardRect = new Rectangle(padX, y, cardW, cardH);
                         Rectangle hdrRect = new Rectangle(padX, y, cardW, hdrH);
+                        bool hdrHov = IsHovered("group", gm.Name, null);
 
-                        bool hdrHover = (_hoverIdx >= 0 && _hoverIdx < _hits.Count && false);
-                        using (GraphicsPath cp = Theme.RoundRect(cardRect, S(9)))
-                        using (SolidBrush cb = new SolidBrush(Theme.Surface))
-                        using (Pen cpen = new Pen(exp ? Color.FromArgb(110, 124, 224, 138) : Theme.Border, 1f))
+                        using (GraphicsPath cp = Theme.RoundRect(cardRect, S(10)))
+                        using (SolidBrush cb = new SolidBrush(hdrHov && !exp ? Theme.SurfaceHover : Theme.Surface))
+                        using (Pen cpen = new Pen(exp ? Theme.AccentBorder : (hdrHov ? Theme.BorderStrong : Theme.Border), 1f))
                         {
                             g.FillPath(cb, cp);
                             g.DrawPath(cpen, cp);
                         }
 
-                        // Delay pill on right
+                        // Delay pill
                         int? effDelay = EffectiveDelay(gm);
                         string leaf = gm.ActiveLeaf;
                         Rectangle delayRect = new Rectangle(cardRect.Right - S(68), y + (hdrH - S(26)) / 2, S(56), S(26));
                         using (GraphicsPath dp = Theme.RoundRect(delayRect, S(6)))
-                        using (SolidBrush db = new SolidBrush(Theme.InputBg))
+                        using (SolidBrush db = new SolidBrush(Theme.DelayBg(effDelay)))
                             g.FillPath(db, dp);
                         string dTxt = (_testingNode == leaf) ? "..." : Theme.DelayText(effDelay);
                         TextRenderer.DrawText(g, dTxt, fMono, delayRect, Theme.DelayColor(effDelay),
                             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
 
-                        // Optional live rate
+                        // Live rate
                         double rate = _stats.GroupRates.ContainsKey(gm.Name) ? _stats.GroupRates[gm.Name] : 0;
                         int rightLimit = delayRect.Left - S(8);
                         if (rate > 120)
@@ -861,50 +1001,78 @@ namespace MihomoPanelWin
                             rightLimit = rRect.Left - S(6);
                         }
 
-                        // Arrow
-                        string arrow = exp ? "▾" : "▸";
-                        Rectangle aRect = new Rectangle(cardRect.Left + S(10), y, S(16), hdrH);
-                        TextRenderer.DrawText(g, arrow, fSub, aRect, Theme.Muted,
-                            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+                        // Vector chevron
+                        float ax = cardRect.Left + S(16);
+                        float ay = y + hdrH / 2f;
+                        float asz = S(4);
+                        using (Pen ap = new Pen(exp ? Theme.Accent : Theme.Muted, 1.6f))
+                        {
+                            ap.StartCap = LineCap.Round; ap.EndCap = LineCap.Round; ap.LineJoin = LineJoin.Round;
+                            if (exp)
+                                g.DrawLines(ap, new PointF[] { new PointF(ax - asz, ay - asz * 0.5f), new PointF(ax, ay + asz * 0.5f), new PointF(ax + asz, ay - asz * 0.5f) });
+                            else
+                                g.DrawLines(ap, new PointF[] { new PointF(ax - asz * 0.5f, ay - asz), new PointF(ax + asz * 0.5f, ay), new PointF(ax - asz * 0.5f, ay + asz) });
+                        }
 
-                        // Group title + count badge
-                        int textX = cardRect.Left + S(28);
+                        // Title + count pill
+                        int textX = cardRect.Left + S(30);
                         int availW = Math.Max(S(80), rightLimit - textX);
-                        Rectangle titleRect = new Rectangle(textX, y + S(9), availW, S(21));
-                        TextRenderer.DrawText(g, gm.Name + "  (" + gm.All.Count.ToString() + ")", fTitle, titleRect, Theme.Text,
+                        Size tSz = TextRenderer.MeasureText(gm.Name, fTitle, new Size(availW, S(22)), TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
+                        Rectangle titleRect = new Rectangle(textX, y + S(9), Math.Min(tSz.Width, availW - S(34)), S(22));
+                        TextRenderer.DrawText(g, gm.Name, fTitle, titleRect, Theme.Text,
                             TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
 
+                        string cStr = gm.All.Count.ToString();
+                        Size cSz = TextRenderer.MeasureText(cStr, fCount);
+                        Rectangle cntRect = new Rectangle(titleRect.Right + S(4), y + S(12), cSz.Width + S(6), S(16));
+                        if (cntRect.Right < rightLimit)
+                        {
+                            using (GraphicsPath bp = Theme.RoundRect(cntRect, S(4)))
+                            using (SolidBrush bb = new SolidBrush(Theme.PillBg))
+                                g.FillPath(bb, bp);
+                            TextRenderer.DrawText(g, cStr, fCount, cntRect, Theme.Muted,
+                                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+                        }
+
                         // Chain subtitle
-                        Rectangle subRect = new Rectangle(textX, y + S(30), availW, S(18));
+                        Rectangle subRect = new Rectangle(textX, y + S(32), availW, S(18));
                         TextRenderer.DrawText(g, gm.ChainDisplay, fSub, subRect, Theme.Muted,
                             TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
 
                         _hits.Add(new HitBox { Rect = hdrRect, Kind = "group", Group = gm.Name });
                         _hits.Add(new HitBox { Rect = delayRect, Kind = "delay", Group = gm.Name, Target = leaf });
 
-                        // Expanded nodes
                         if (exp)
                         {
-                            using (Pen div = new Pen(Color.FromArgb(40, 255, 255, 255), 1f))
-                                g.DrawLine(div, cardRect.Left + S(10), y + hdrH, cardRect.Right - S(10), y + hdrH);
+                            using (Pen div = new Pen(Theme.Border, 1f))
+                                g.DrawLine(div, cardRect.Left + S(12), y + hdrH, cardRect.Right - S(12), y + hdrH);
 
                             int ny = y + hdrH + S(6);
                             for (int j = 0; j < nodes.Count; j++)
                             {
                                 string nn = nodes[j];
                                 Rectangle nRect = new Rectangle(cardRect.Left + S(8), ny, cardW - S(16), nodeH);
-                                if (ny + nodeH >= -10 && ny <= this.ClientSize.Height + 10)
+                                if (ny + nodeH >= -12 && ny <= this.ClientSize.Height + 12)
                                 {
                                     bool sel = (nn == gm.Now);
-                                    using (GraphicsPath np = Theme.RoundRect(nRect, S(6)))
-                                    using (SolidBrush nb = new SolidBrush(sel ? Theme.AccentSoft : Theme.Inner))
+                                    bool nHov = IsHovered("node", gm.Name, nn);
+                                    Color rowBg = sel ? Theme.AccentSoft : (nHov ? Theme.SurfaceHover : Theme.Inner);
+                                    using (GraphicsPath np = Theme.RoundRect(nRect, S(7)))
+                                    using (SolidBrush nb = new SolidBrush(rowBg))
+                                    {
                                         g.FillPath(nb, np);
+                                        if (sel)
+                                        {
+                                            using (Pen sp = new Pen(Theme.AccentBorder, 1f))
+                                                g.DrawPath(sp, np);
+                                        }
+                                    }
 
-                                    // Node delay button
+                                    // Node delay pill
                                     int? nd = DelayFor(nn);
                                     Rectangle ndRect = new Rectangle(nRect.Right - S(58), ny + (nodeH - S(22)) / 2, S(50), S(22));
                                     using (GraphicsPath ndp = Theme.RoundRect(ndRect, S(5)))
-                                    using (SolidBrush ndb = new SolidBrush(Theme.InputBg))
+                                    using (SolidBrush ndb = new SolidBrush(Theme.DelayBg(nd)))
                                         g.FillPath(ndb, ndp);
                                     string ndTxt = (_testingNode == nn) ? "..." : Theme.DelayText(nd);
                                     TextRenderer.DrawText(g, ndTxt, fMono, ndRect, Theme.DelayColor(nd),
@@ -927,8 +1095,8 @@ namespace MihomoPanelWin
                                         nRight = bRect.Left - S(8);
                                     }
 
-                                    // Radio dot
-                                    int dotSz = S(8);
+                                    // Radio indicator
+                                    int dotSz = S(9);
                                     Rectangle dotRect = new Rectangle(nRect.Left + S(10), ny + (nodeH - dotSz) / 2, dotSz, dotSz);
                                     if (sel)
                                     {
@@ -937,12 +1105,12 @@ namespace MihomoPanelWin
                                     }
                                     else
                                     {
-                                        using (Pen dp = new Pen(Theme.Muted, 1.2f))
+                                        using (Pen dp = new Pen(Theme.Subtle, 1.3f))
                                             g.DrawEllipse(dp, dotRect);
                                     }
 
                                     // Node name
-                                    Rectangle nameRect = new Rectangle(dotRect.Right + S(8), ny, Math.Max(S(50), nRight - dotRect.Right - S(8)), nodeH);
+                                    Rectangle nameRect = new Rectangle(dotRect.Right + S(9), ny, Math.Max(S(50), nRight - dotRect.Right - S(9)), nodeH);
                                     TextRenderer.DrawText(g, nn, sel ? fNodeSel : fNode, nameRect, sel ? Theme.Accent : Theme.Text,
                                         TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
 
@@ -950,7 +1118,7 @@ namespace MihomoPanelWin
                                         _hits.Add(new HitBox { Rect = nRect, Kind = "node", Group = gm.Name, Target = nn });
                                     _hits.Add(new HitBox { Rect = ndRect, Kind = "delay", Group = gm.Name, Target = nn });
                                 }
-                                ny += nodeH + S(3);
+                                ny += nodeH + S(4);
                             }
                         }
                     }
@@ -985,7 +1153,7 @@ namespace MihomoPanelWin
         private System.Windows.Forms.Timer _statsTimer;
         private System.Windows.Forms.Timer _stateTimer;
 
-        private Panel _dotStatus;
+        private Panel _brandBox;
         private Label _lblSubTitle;
         private Panel _settingsPanel;
         private TextBox _txtUrl;
@@ -1025,10 +1193,8 @@ namespace MihomoPanelWin
             this.DoubleBuffered = true;
 
             Rectangle wa = Screen.PrimaryScreen.WorkingArea;
-            int defW = S(440);
-            int defH = S(680);
-            int w = _settings.Width > 0 ? _settings.Width : defW;
-            int h = _settings.Height > 0 ? _settings.Height : defH;
+            int w = _settings.Width > 0 ? _settings.Width : S(440);
+            int h = _settings.Height > 0 ? _settings.Height : S(680);
             w = Math.Max(S(380), Math.Min(w, wa.Width - S(40)));
             h = Math.Max(S(480), Math.Min(h, wa.Height - S(40)));
             this.Size = new Size(w, h);
@@ -1043,17 +1209,10 @@ namespace MihomoPanelWin
                 using (Pen p = new Pen(Theme.Border, 1f))
                     e.Graphics.DrawRectangle(p, 0, 0, this.Width - 1, this.Height - 1);
             };
-            this.Deactivate += delegate
-            {
-                if (!_settingsOpen) this.Hide();
-            };
+            this.Deactivate += delegate { if (!_settingsOpen) this.Hide(); };
             this.FormClosing += delegate(object sender, FormClosingEventArgs e)
             {
-                if (!_reallyExit)
-                {
-                    e.Cancel = true;
-                    this.Hide();
-                }
+                if (!_reallyExit) { e.Cancel = true; this.Hide(); }
             };
 
             _statsTimer = new System.Windows.Forms.Timer();
@@ -1108,18 +1267,23 @@ namespace MihomoPanelWin
 
             LinkLabel lnkZash = MakeFooterLink("zashboard");
             lnkZash.Click += delegate { OpenZashboard(); };
-
             leftLinks.Controls.Add(lnkPanel);
             leftLinks.Controls.Add(lnkZash);
 
-            Label grip = new Label();
-            grip.Text = "◢";
-            grip.ForeColor = Theme.Muted;
-            grip.Font = new Font("Segoe UI Symbol", 9f);
+            Panel grip = new Panel();
             grip.Dock = DockStyle.Right;
-            grip.Width = S(22);
-            grip.TextAlign = ContentAlignment.BottomRight;
+            grip.Width = S(20);
             grip.Cursor = Cursors.SizeNWSE;
+            grip.Paint += delegate(object s, PaintEventArgs e)
+            {
+                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                using (Pen gp = new Pen(Theme.Subtle, 1.4f))
+                {
+                    int w = grip.Width, h = grip.Height;
+                    e.Graphics.DrawLine(gp, w - S(4), h - S(12), w - S(12), h - S(4));
+                    e.Graphics.DrawLine(gp, w - S(4), h - S(7), w - S(7), h - S(4));
+                }
+            };
             grip.MouseDown += delegate(object s, MouseEventArgs e)
             {
                 if (e.Button == MouseButtons.Left)
@@ -1166,11 +1330,12 @@ namespace MihomoPanelWin
             footer.Controls.Add(footerRow);
             footer.Controls.Add(_lblFooterStatus);
 
-            // Custom frameless header (drag anywhere to move!)
+            // Header with geometric cat brand logo + crisp vector icon buttons
             Panel header = new Panel();
             header.Dock = DockStyle.Top;
-            header.Height = S(58);
+            header.Height = S(60);
             header.BackColor = Theme.Inner;
+            header.Padding = new Padding(S(14), 0, S(10), 0);
             header.Paint += delegate(object s, PaintEventArgs e)
             {
                 using (Pen p = new Pen(Theme.Border, 1f))
@@ -1185,38 +1350,51 @@ namespace MihomoPanelWin
                 }
             };
 
-            _dotStatus = new Panel();
-            _dotStatus.Size = new Size(S(10), S(10));
-            _dotStatus.Location = new Point(S(16), S(24));
-            _dotStatus.BackColor = Theme.Inner;
-            _dotStatus.Paint += delegate(object s, PaintEventArgs e)
+            _brandBox = new Panel();
+            _brandBox.Size = new Size(S(32), S(32));
+            _brandBox.Location = new Point(S(14), S(14));
+            _brandBox.BackColor = Theme.Inner;
+            _brandBox.Paint += delegate(object s, PaintEventArgs e)
             {
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-                e.Graphics.Clear(Theme.Inner);
-                using (SolidBrush b = new SolidBrush(_state.Online ? Theme.Accent : Theme.Danger))
-                    e.Graphics.FillEllipse(b, 0, 0, S(9), S(9));
+                Rectangle bg = new Rectangle(0, 0, _brandBox.Width - 1, _brandBox.Height - 1);
+                using (GraphicsPath bp = Theme.RoundRect(bg, S(8)))
+                using (SolidBrush br = new SolidBrush(_state.Online ? Theme.AccentSoft : Theme.DangerSoft))
+                using (Pen pen = new Pen(_state.Online ? Theme.AccentBorder : Theme.Danger, 1f))
+                {
+                    e.Graphics.FillPath(br, bp);
+                    e.Graphics.DrawPath(pen, bp);
+                }
+                Rectangle logoR = new Rectangle(S(6), S(6), _brandBox.Width - S(12), _brandBox.Height - S(12));
+                Theme.DrawCatLogo(e.Graphics, logoR, _state.Online ? Theme.Accent : Theme.Danger, Theme.Inner);
             };
 
             Label lblTitle = new Label();
             lblTitle.Text = "Mihomo Panel";
             lblTitle.Font = new Font("Microsoft YaHei UI", 10.5f, FontStyle.Bold);
             lblTitle.ForeColor = Theme.Text;
-            lblTitle.Location = new Point(S(34), S(10));
+            lblTitle.Location = new Point(S(54), S(11));
             lblTitle.AutoSize = true;
 
             _lblSubTitle = new Label();
             _lblSubTitle.Text = "正在连接...";
             _lblSubTitle.Font = new Font("Microsoft YaHei UI", 8f);
             _lblSubTitle.ForeColor = Theme.Muted;
-            _lblSubTitle.Location = new Point(S(35), S(32));
+            _lblSubTitle.Location = new Point(S(55), S(33));
             _lblSubTitle.AutoSize = true;
 
-            Button btnClose = MakeHeaderBtn("×", Theme.Muted);
-            btnClose.Dock = DockStyle.Right;
+            VectorIconButton btnClose = new VectorIconButton();
+            btnClose.IconKind = "close";
+            btnClose.Size = new Size(S(32), S(32));
+            btnClose.Location = new Point(header.Width - S(40), S(14));
+            btnClose.Anchor = AnchorStyles.Right | AnchorStyles.Top;
             btnClose.Click += delegate { this.Hide(); };
 
-            Button btnGear = MakeHeaderBtn("⚙", Theme.Text);
-            btnGear.Dock = DockStyle.Right;
+            VectorIconButton btnGear = new VectorIconButton();
+            btnGear.IconKind = "gear";
+            btnGear.Size = new Size(S(32), S(32));
+            btnGear.Location = new Point(header.Width - S(76), S(14));
+            btnGear.Anchor = AnchorStyles.Right | AnchorStyles.Top;
             btnGear.Click += delegate
             {
                 _settingsOpen = !_settingsOpen;
@@ -1224,8 +1402,11 @@ namespace MihomoPanelWin
                 _txtUrl.Text = _settings.PanelUrl;
             };
 
-            Button btnRefresh = MakeHeaderBtn("↻", Theme.Text);
-            btnRefresh.Dock = DockStyle.Right;
+            VectorIconButton btnRefresh = new VectorIconButton();
+            btnRefresh.IconKind = "refresh";
+            btnRefresh.Size = new Size(S(32), S(32));
+            btnRefresh.Location = new Point(header.Width - S(112), S(14));
+            btnRefresh.Anchor = AnchorStyles.Right | AnchorStyles.Top;
             btnRefresh.Click += delegate
             {
                 _statusMsg = "";
@@ -1234,9 +1415,9 @@ namespace MihomoPanelWin
                 FetchStatsAsync();
             };
 
+            header.Controls.Add(_brandBox);
             header.Controls.Add(lblTitle);
             header.Controls.Add(_lblSubTitle);
-            header.Controls.Add(_dotStatus);
             header.Controls.Add(btnRefresh);
             header.Controls.Add(btnGear);
             header.Controls.Add(btnClose);
@@ -1244,7 +1425,7 @@ namespace MihomoPanelWin
             // Settings drawer
             _settingsPanel = new Panel();
             _settingsPanel.Dock = DockStyle.Top;
-            _settingsPanel.Height = S(68);
+            _settingsPanel.Height = S(70);
             _settingsPanel.BackColor = Theme.Surface;
             _settingsPanel.Visible = false;
             _settingsPanel.Paint += delegate(object s, PaintEventArgs e)
@@ -1264,7 +1445,7 @@ namespace MihomoPanelWin
             _txtUrl.BackColor = Theme.InputBg;
             _txtUrl.ForeColor = Theme.Text;
             _txtUrl.BorderStyle = BorderStyle.FixedSingle;
-            _txtUrl.Location = new Point(S(14), S(29));
+            _txtUrl.Location = new Point(S(14), S(30));
             _txtUrl.Width = Math.Max(S(200), this.ClientSize.Width - S(98));
             _txtUrl.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top;
             _txtUrl.Text = _settings.PanelUrl;
@@ -1274,7 +1455,7 @@ namespace MihomoPanelWin
             btnSave.Active = true;
             btnSave.Font = new Font("Microsoft YaHei UI", 8.5f, FontStyle.Bold);
             btnSave.Size = new Size(S(62), S(27));
-            btnSave.Location = new Point(this.ClientSize.Width - S(76), S(27));
+            btnSave.Location = new Point(this.ClientSize.Width - S(76), S(28));
             btnSave.Anchor = AnchorStyles.Right | AnchorStyles.Top;
             btnSave.Click += delegate
             {
@@ -1293,7 +1474,7 @@ namespace MihomoPanelWin
             // Stats 4-tile bar
             Panel statsWrap = new Panel();
             statsWrap.Dock = DockStyle.Top;
-            statsWrap.Height = S(62);
+            statsWrap.Height = S(64);
             statsWrap.BackColor = Theme.Bg;
             statsWrap.Padding = new Padding(S(12), S(10), S(12), S(6));
 
@@ -1311,7 +1492,7 @@ namespace MihomoPanelWin
             _lblMem = AddStatTile(statsTbl, 3, "内存", "0.0 MB", Theme.Text);
             statsWrap.Controls.Add(statsTbl);
 
-            // Quota section
+            // Quota card container
             _quotaPanel = new SmoothPanel();
             _quotaPanel.Dock = DockStyle.Top;
             _quotaPanel.Height = 0;
@@ -1340,10 +1521,10 @@ namespace MihomoPanelWin
             modeTbl.Controls.Add(_btnDirect, 2, 0);
             modeWrap.Controls.Add(modeTbl);
 
-            // Search box
+            // Search box with crisp magnifier icon
             Panel searchWrap = new Panel();
             searchWrap.Dock = DockStyle.Top;
-            searchWrap.Height = S(42);
+            searchWrap.Height = S(44);
             searchWrap.BackColor = Theme.Bg;
             searchWrap.Padding = new Padding(S(12), S(2), S(12), S(8));
 
@@ -1351,8 +1532,30 @@ namespace MihomoPanelWin
             searchBox.Dock = DockStyle.Fill;
             searchBox.FillColor = Theme.InputBg;
             searchBox.BorderColor = Theme.Border;
-            searchBox.Radius = S(7);
-            searchBox.Padding = new Padding(S(10), S(5), S(10), S(4));
+            searchBox.Radius = S(8);
+            searchBox.Padding = new Padding(S(30), S(6), S(10), S(5));
+            searchBox.Paint += delegate(object s, PaintEventArgs e)
+            {
+                Graphics g = e.Graphics;
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                Rectangle r = new Rectangle(0, 0, searchBox.Width - 1, searchBox.Height - 1);
+                using (GraphicsPath bp = Theme.RoundRect(r, searchBox.Radius))
+                using (SolidBrush br = new SolidBrush(Theme.InputBg))
+                using (Pen pen = new Pen(Theme.Border, 1f))
+                {
+                    g.FillPath(br, bp);
+                    g.DrawPath(pen, bp);
+                }
+                float cx = S(14);
+                float cy = searchBox.Height / 2f - S(1);
+                float cr = S(4);
+                using (Pen mp = new Pen(Theme.Subtle, 1.5f))
+                {
+                    mp.StartCap = LineCap.Round; mp.EndCap = LineCap.Round;
+                    g.DrawEllipse(mp, cx - cr, cy - cr, cr * 2, cr * 2);
+                    g.DrawLine(mp, cx + cr * 0.7f, cy + cr * 0.7f, cx + cr * 1.45f, cy + cr * 1.45f);
+                }
+            };
 
             _txtSearch = new TextBox();
             _txtSearch.Dock = DockStyle.Fill;
@@ -1364,7 +1567,7 @@ namespace MihomoPanelWin
             searchBox.Controls.Add(_txtSearch);
             searchWrap.Controls.Add(searchBox);
 
-            // Group list canvas
+            // Group canvas
             _groupCanvas = new GroupListCanvas(_dpi);
             _groupCanvas.Dock = DockStyle.Fill;
             _groupCanvas.OnToggleGroup = delegate(string gName)
@@ -1372,16 +1575,9 @@ namespace MihomoPanelWin
                 _expandedGroup = (_expandedGroup == gName) ? null : gName;
                 RefreshGroupCanvas();
             };
-            _groupCanvas.OnSelectNode = delegate(string gName, string nodeName)
-            {
-                SelectNodeAsync(gName, nodeName);
-            };
-            _groupCanvas.OnTestNode = delegate(string nodeName)
-            {
-                TestNodeDelayAsync(nodeName);
-            };
+            _groupCanvas.OnSelectNode = delegate(string gName, string nodeName) { SelectNodeAsync(gName, nodeName); };
+            _groupCanvas.OnTestNode = delegate(string nodeName) { TestNodeDelayAsync(nodeName); };
 
-            // Add in Dock order
             this.Controls.Add(_groupCanvas);
             this.Controls.Add(searchWrap);
             this.Controls.Add(modeWrap);
@@ -1396,7 +1592,7 @@ namespace MihomoPanelWin
         {
             _trayMenu = new ContextMenuStrip();
             _trayMenu.Renderer = new DarkMenuRenderer();
-            _trayMenu.BackColor = Color.FromArgb(40, 40, 40);
+            _trayMenu.BackColor = Theme.Surface;
             _trayMenu.ForeColor = Theme.Text;
             _trayMenu.Font = new Font("Microsoft YaHei UI", 9f);
 
@@ -1433,7 +1629,6 @@ namespace MihomoPanelWin
                 _tray.Visible = false;
                 Application.Exit();
             });
-
             _trayMenu.Opening += delegate { RebuildTraySubmenus(); };
 
             _tray = new NotifyIcon();
@@ -1462,9 +1657,7 @@ namespace MihomoPanelWin
                 for (int i = 0; i < _state.Providers.Count; i++)
                 {
                     ProviderModel p = _state.Providers[i];
-                    string extra = p.Total > 0
-                        ? "  剩 " + Helpers.FormatQuota(p.Remain) + " / " + Helpers.FormatQuota(p.Total)
-                        : "";
+                    string extra = p.Total > 0 ? "  剩 " + Helpers.FormatQuota(p.Remain) + " / " + Helpers.FormatQuota(p.Total) : "";
                     if (p.ResetDay >= 1 && p.ResetDay <= 31) extra += " · " + p.ResetDay.ToString() + "日重置";
                     ToolStripMenuItem mi = new ToolStripMenuItem(p.Name + extra);
                     mi.Enabled = false;
@@ -1542,11 +1735,7 @@ namespace MihomoPanelWin
 
         private void TogglePopup()
         {
-            if (this.Visible)
-            {
-                this.Hide();
-                return;
-            }
+            if (this.Visible) { this.Hide(); return; }
             Rectangle wa = Screen.PrimaryScreen.WorkingArea;
             int x = wa.Right - this.Width - S(12);
             int y = wa.Bottom - this.Height - S(12);
@@ -1571,34 +1760,19 @@ namespace MihomoPanelWin
             return l;
         }
 
-        private Button MakeHeaderBtn(string text, Color fg)
-        {
-            Button b = new Button();
-            b.Text = text;
-            b.FlatStyle = FlatStyle.Flat;
-            b.FlatAppearance.BorderSize = 0;
-            b.FlatAppearance.MouseOverBackColor = Theme.SurfaceHover;
-            b.ForeColor = fg;
-            b.BackColor = Theme.Inner;
-            b.Width = S(36);
-            b.Font = new Font("Segoe UI Symbol", 11.5f);
-            b.Cursor = Cursors.Hand;
-            return b;
-        }
-
         private Label AddStatTile(TableLayoutPanel tbl, int col, string title, string val, Color valColor)
         {
             RoundedCard tile = new RoundedCard();
             tile.Dock = DockStyle.Fill;
             tile.FillColor = Theme.Surface;
             tile.BorderColor = Theme.Border;
-            tile.Radius = S(7);
-            tile.Margin = new Padding(col == 0 ? 0 : S(3), 0, col == 3 ? 0 : S(3), 0);
+            tile.Radius = S(8);
+            tile.Margin = new Padding(col == 0 ? 0 : S(4), 0, col == 3 ? 0 : S(4), 0);
 
             Label lt = new Label();
             lt.Text = title;
-            lt.ForeColor = Theme.Muted;
-            lt.Font = new Font("Microsoft YaHei UI", 7.4f);
+            lt.ForeColor = Theme.Subtle;
+            lt.Font = new Font("Microsoft YaHei UI", 7.3f);
             lt.Dock = DockStyle.Top;
             lt.Height = S(18);
             lt.TextAlign = ContentAlignment.BottomCenter;
@@ -1607,7 +1781,7 @@ namespace MihomoPanelWin
             Label lv = new Label();
             lv.Text = val;
             lv.ForeColor = valColor;
-            lv.Font = new Font("Consolas", 9.2f, FontStyle.Bold);
+            lv.Font = new Font("Consolas", 9.3f, FontStyle.Bold);
             lv.Dock = DockStyle.Fill;
             lv.TextAlign = ContentAlignment.MiddleCenter;
             lv.BackColor = Color.Transparent;
@@ -1625,7 +1799,7 @@ namespace MihomoPanelWin
             b.Dock = DockStyle.Fill;
             b.Margin = new Padding(S(3), 0, S(3), 0);
             b.Font = new Font("Microsoft YaHei UI", 8.6f, FontStyle.Bold);
-            b.Radius = S(7);
+            b.Radius = S(8);
             b.Click += delegate { SetModeAsync(value); };
             return b;
         }
@@ -1790,16 +1964,12 @@ namespace MihomoPanelWin
             if (root.ContainsKey("mode") && root["mode"] != null) snap.Mode = root["mode"].ToString();
 
             if (root.ContainsKey("delay_cache") && root["delay_cache"] is Dictionary<string, object>)
-            {
                 foreach (KeyValuePair<string, object> kv in (Dictionary<string, object>)root["delay_cache"])
                     snap.DelayCache[kv.Key] = AppSettings.ToInt(kv.Value, 0);
-            }
 
             if (root.ContainsKey("node_provider_map") && root["node_provider_map"] is Dictionary<string, object>)
-            {
                 foreach (KeyValuePair<string, object> kv in (Dictionary<string, object>)root["node_provider_map"])
                     if (kv.Value != null) snap.NodeProviderMap[kv.Key] = kv.Value.ToString();
-            }
 
             if (root.ContainsKey("providers") && root["providers"] is ArrayList)
             {
@@ -1849,15 +2019,11 @@ namespace MihomoPanelWin
                     gm.Now = d.ContainsKey("now") && d["now"] != null ? d["now"].ToString() : "";
                     gm.Delay = d.ContainsKey("delay") ? Helpers.ToNullableInt(d["delay"]) : null;
                     if (d.ContainsKey("chain") && d["chain"] is ArrayList)
-                    {
                         foreach (object c in (ArrayList)d["chain"])
                             if (c != null) gm.Chain.Add(c.ToString());
-                    }
                     if (d.ContainsKey("all") && d["all"] is ArrayList)
-                    {
                         foreach (object a in (ArrayList)d["all"])
                             if (a != null) gm.All.Add(a.ToString());
-                    }
                     snap.Groups.Add(gm);
                 }
             }
@@ -1875,10 +2041,8 @@ namespace MihomoPanelWin
             if (d.ContainsKey("mem")) snap.Mem = Helpers.ToDouble(d["mem"]);
             if (d.ContainsKey("connections")) snap.Connections = AppSettings.ToInt(d["connections"], 0);
             if (d.ContainsKey("group_rates") && d["group_rates"] is Dictionary<string, object>)
-            {
                 foreach (KeyValuePair<string, object> kv in (Dictionary<string, object>)d["group_rates"])
                     snap.GroupRates[kv.Key] = Helpers.ToDouble(kv.Value);
-            }
             return snap;
         }
 
@@ -1889,11 +2053,9 @@ namespace MihomoPanelWin
 
         private void UpdateHeaderAndModes()
         {
-            _dotStatus.Invalidate();
+            _brandBox.Invalidate();
             string host = Helpers.BaseUrl(_settings.PanelUrl).Replace("http://", "").Replace("https://", "");
-            _lblSubTitle.Text = _state.Online
-                ? host + " · " + Helpers.ModeLabel(_state.Mode) + "模式"
-                : "无法连接面板";
+            _lblSubTitle.Text = _state.Online ? host + " · " + Helpers.ModeLabel(_state.Mode) + "模式" : "无法连接面板";
 
             _btnRule.Active = (_state.Mode == "rule"); _btnRule.Invalidate();
             _btnGlobal.Active = (_state.Mode == "global"); _btnGlobal.Invalidate();
@@ -1928,10 +2090,8 @@ namespace MihomoPanelWin
             _quotaPanel.Controls.Clear();
             List<ProviderModel> items = new List<ProviderModel>();
             for (int i = 0; i < _state.Providers.Count; i++)
-            {
-                ProviderModel p = _state.Providers[i];
-                if (p.Enabled && p.Total > 0) items.Add(p);
-            }
+                if (_state.Providers[i].Enabled && _state.Providers[i].Total > 0) items.Add(_state.Providers[i]);
+
             if (items.Count == 0)
             {
                 _quotaPanel.Visible = false;
@@ -1939,21 +2099,22 @@ namespace MihomoPanelWin
                 _quotaPanel.ResumeLayout();
                 return;
             }
+
             _quotaPanel.Visible = true;
             int padX = S(12);
             int cardW = Math.Max(S(200), _quotaPanel.ClientSize.Width - padX * 2);
             int rowH = S(34);
-            int gap = S(8);
-            int cardH = S(10) * 2 + items.Count * rowH + (items.Count - 1) * gap;
+            int gap = S(9);
+            int cardH = S(11) * 2 + items.Count * rowH + (items.Count - 1) * gap;
 
             RoundedCard card = new RoundedCard();
             card.Location = new Point(padX, S(2));
             card.Size = new Size(cardW, cardH);
             card.FillColor = Theme.Surface;
             card.BorderColor = Theme.Border;
-            card.Radius = S(8);
+            card.Radius = S(9);
 
-            int ry = S(10);
+            int ry = S(11);
             int innerW = cardW - S(24);
             for (int i = 0; i < items.Count; i++)
             {
