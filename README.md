@@ -269,7 +269,7 @@ service mihomo-panel restart
 tail -f /var/log/mihomo-panel.log
 ```
 
-> 安全提示：本面板无登录密码，仅限可信局域网使用，请勿暴露到公网。
+> 安全提示：如需通过反代访问，请务必设置 `PANEL_PASS` 启用登录验证并配合 HTTPS，切勿将 `9999` API 端口暴露到公网。
 
 ## 环境变量（可选）
 
@@ -277,6 +277,8 @@ tail -f /var/log/mihomo-panel.log
 | :--- | :--- | :--- |
 | `PANEL_HOST` | `0.0.0.0` | 监听地址 |
 | `PANEL_PORT` | `9988` | 面板端口 |
+| `PANEL_USER` | `admin` | 登录用户名（设置 `PANEL_PASS` 后生效） |
+| `PANEL_PASS` | `""` | 登录密码（留空免密；设置后启用 HTTP Basic Auth 全站校验） |
 | `MIHOMO_API` | `http://127.0.0.1:9999` | Mihomo 控制 API 地址 |
 | `MIHOMO_SECRET` | `""` | Mihomo API `secret` |
 | `MIHOMO_CONFIG` | `/etc/ShellCrash/yamls/config.yaml` | Mihomo 配置文件路径 |

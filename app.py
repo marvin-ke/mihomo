@@ -2,6 +2,8 @@
 """Lightweight Mihomo Local Proxy Web Panel (with rollback, chain view, rule validation, hosts mapping, provider labels)."""
 from __future__ import annotations
 
+import base64
+import hmac
 import ipaddress
 import json
 import os
@@ -25,6 +27,8 @@ HOST = os.environ.get("PANEL_HOST", "0.0.0.0")
 PORT = int(os.environ.get("PANEL_PORT", "9988"))
 MIHOMO_API = os.environ.get("MIHOMO_API", "http://127.0.0.1:9999").rstrip("/")
 MIHOMO_SECRET = os.environ.get("MIHOMO_SECRET", "")
+PANEL_USER = os.environ.get("PANEL_USER", "admin")
+PANEL_PASS = os.environ.get("PANEL_PASS", "")
 CONFIG_PATH = Path(os.environ.get("MIHOMO_CONFIG", "/etc/ShellCrash/yamls/config.yaml"))
 STATE_PATH = Path(os.environ.get("PANEL_STATE", "/opt/mihomo-panel/state.json"))
 HTML_PATH = Path(__file__).parent / "index.html"
@@ -510,7 +514,31 @@ class Handler(BaseHTTPRequestHandler):
             return {}
         return json.loads(self.rfile.read(length).decode("utf-8"))
 
+    def _check_auth(self) -> bool:
+        if not PANEL_PASS:
+            return True
+        auth = self.headers.get("Authorization") or ""
+        if auth.startswith("Basic "):
+            try:
+                decoded = base64.b64decode(auth[6:].strip()).decode("utf-8")
+                if ":" in decoded:
+                    user, pwd = decoded.split(":", 1)
+                    if hmac.compare_digest(user, PANEL_USER) and hmac.compare_digest(pwd, PANEL_PASS):
+                        return True
+            except Exception:
+                pass
+        raw = b"Unauthorized"
+        self.send_response(401)
+        self.send_header("WWW-Authenticate", 'Basic realm="mihomo-panel", charset="UTF-8"')
+        self.send_header("Content-Type", "text/plain; charset=utf-8")
+        self.send_header("Content-Length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+        return False
+
     def do_GET(self) -> None:
+        if not self._check_auth():
+            return
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
         if path in ("/", "/index.html"):
@@ -668,6 +696,8 @@ class Handler(BaseHTTPRequestHandler):
         self._json({"ok": False, "error": "not found"}, 404)
 
     def do_POST(self) -> None:
+        if not self._check_auth():
+            return
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
         try:
