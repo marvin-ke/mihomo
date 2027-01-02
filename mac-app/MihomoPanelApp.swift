@@ -735,6 +735,9 @@ struct MenuContentView: View {
 
             if isExpanded {
                 Divider().opacity(0.25)
+                let providerOrder: [String: Int] = Dictionary(
+                    uniqueKeysWithValues: store.providers.enumerated().map { ($1.name, $0) }
+                )
                 let nodes = group.all.filter { n in
                     if store.searchText.isEmpty { return true }
                     let q = store.searchText.lowercased()
@@ -742,7 +745,14 @@ struct MenuContentView: View {
                     return n.lowercased().contains(q)
                         || prov.contains(q)
                         || group.name.lowercased().contains(q)
-                }
+                }.enumerated().sorted { lhs, rhs in
+                    let pL = store.nodeProviderMap[lhs.element] ?? store.nodeMap[lhs.element]?.provider ?? ""
+                    let pR = store.nodeProviderMap[rhs.element] ?? store.nodeMap[rhs.element]?.provider ?? ""
+                    let rL = providerOrder[pL] ?? 9999
+                    let rR = providerOrder[pR] ?? 9999
+                    if rL != rR { return rL < rR }
+                    return lhs.offset < rhs.offset
+                }.map { $0.element }
                 VStack(spacing: 3) {
                     ForEach(nodes, id: \.self) { name in
                         let selected = name == group.now
