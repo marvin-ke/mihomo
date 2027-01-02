@@ -17,8 +17,8 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Mihomo Panel")]
 [assembly: AssemblyProduct("Mihomo Panel")]
-[assembly: AssemblyVersion("1.2.0.0")]
-[assembly: AssemblyFileVersion("1.2.0.0")]
+[assembly: AssemblyVersion("1.3.0.0")]
+[assembly: AssemblyFileVersion("1.3.0.0")]
 
 namespace MihomoPanelWin
 {
@@ -194,7 +194,7 @@ namespace MihomoPanelWin
         public string PanelUrl = "http://10.0.0.205:9988";
         public int Width = 0;
         public int Height = 0;
-        public int Version = 3;
+        public int Version = 4;
 
         private static string SettingsPath
         {
@@ -224,7 +224,7 @@ namespace MihomoPanelWin
                         if (d.ContainsKey("PanelUrl") && d["PanelUrl"] != null)
                             s.PanelUrl = d["PanelUrl"].ToString().Trim();
                         int ver = d.ContainsKey("Version") ? ToInt(d["Version"], 1) : 1;
-                        if (ver >= 3)
+                        if (ver >= 4)
                         {
                             if (d.ContainsKey("Width")) s.Width = ToInt(d["Width"], 0);
                             if (d.ContainsKey("Height")) s.Height = ToInt(d["Height"], 0);
@@ -242,7 +242,7 @@ namespace MihomoPanelWin
             {
                 JavaScriptSerializer js = new JavaScriptSerializer();
                 Dictionary<string, object> d = new Dictionary<string, object>();
-                d["Version"] = 3;
+                d["Version"] = 4;
                 d["PanelUrl"] = PanelUrl;
                 d["Width"] = Width;
                 d["Height"] = Height;
@@ -694,6 +694,95 @@ namespace MihomoPanelWin
                 using (GraphicsPath fgp = Theme.RoundRect(fr, rad))
                 using (SolidBrush fg = new SolidBrush(_barColor))
                     e.Graphics.FillPath(fg, fgp);
+            }
+        }
+    }
+
+    class SparklineCard : RoundedCard
+    {
+        private readonly List<double> _downHist = new List<double>();
+        private readonly List<double> _upHist = new List<double>();
+        private const int MaxPoints = 36;
+        private float _dpi = 1.0f;
+
+        public SparklineCard(float dpi)
+        {
+            _dpi = dpi;
+            this.FillColor = Theme.Surface;
+            this.BorderColor = Theme.Border;
+            this.Radius = (int)Math.Round(9 * dpi);
+        }
+
+        private int S(int px) { return (int)Math.Round(px * _dpi); }
+
+        public void Push(double down, double up)
+        {
+            _downHist.Add(down);
+            _upHist.Add(up);
+            while (_downHist.Count > MaxPoints) _downHist.RemoveAt(0);
+            while (_upHist.Count > MaxPoints) _upHist.RemoveAt(0);
+            Invalidate();
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            Graphics g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
+
+            int pad = S(10);
+            using (Font fLbl = new Font("Microsoft YaHei UI", 7.6f))
+            {
+                Rectangle titleR = new Rectangle(pad, S(6), this.Width - pad * 2, S(16));
+                TextRenderer.DrawText(g, "实时流量曲线", fLbl, titleR, Theme.Muted, TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
+
+                Rectangle legR = new Rectangle(pad, S(6), this.Width - pad * 2, S(16));
+                TextRenderer.DrawText(g, "● 下行  ● 上行", fLbl, legR, Theme.Subtle, TextFormatFlags.Right | TextFormatFlags.VerticalCenter);
+            }
+
+            Rectangle chartR = new Rectangle(pad, S(26), Math.Max(10, this.Width - pad * 2), Math.Max(16, this.Height - S(34)));
+            using (Pen gridPen = new Pen(Color.FromArgb(24, 255, 255, 255), 1f))
+            {
+                g.DrawLine(gridPen, chartR.Left, chartR.Top + chartR.Height / 2, chartR.Right, chartR.Top + chartR.Height / 2);
+                g.DrawLine(gridPen, chartR.Left, chartR.Bottom, chartR.Right, chartR.Bottom);
+            }
+
+            if (_downHist.Count < 2) return;
+            double maxV = 1024;
+            for (int i = 0; i < _downHist.Count; i++)
+            {
+                if (_downHist[i] > maxV) maxV = _downHist[i];
+                if (_upHist[i] > maxV) maxV = _upHist[i];
+            }
+
+            DrawSeries(g, chartR, _downHist, maxV, Theme.Accent, Color.FromArgb(40, 34, 197, 94));
+            DrawSeries(g, chartR, _upHist, maxV, Theme.Amber, Color.FromArgb(28, 245, 158, 11));
+        }
+
+        private void DrawSeries(Graphics g, Rectangle r, List<double> vals, double maxV, Color lineCol, Color fillCol)
+        {
+            int n = vals.Count;
+            if (n < 2) return;
+            PointF[] pts = new PointF[n];
+            for (int i = 0; i < n; i++)
+            {
+                float x = r.Left + (float)i / (MaxPoints - 1) * r.Width;
+                float y = r.Bottom - (float)(vals[i] / maxV) * (r.Height - 2);
+                pts[i] = new PointF(x, y);
+            }
+            using (GraphicsPath area = new GraphicsPath())
+            {
+                area.AddLines(pts);
+                area.AddLine(pts[n - 1].X, r.Bottom, pts[0].X, r.Bottom);
+                area.CloseFigure();
+                using (SolidBrush ab = new SolidBrush(fillCol))
+                    g.FillPath(ab, area);
+            }
+            using (Pen pen = new Pen(lineCol, Math.Max(1.4f, 1.5f * _dpi)))
+            {
+                pen.LineJoin = LineJoin.Round;
+                g.DrawLines(pen, pts);
             }
         }
     }
@@ -1167,6 +1256,7 @@ namespace MihomoPanelWin
         private PillButton _btnDirect;
         private TextBox _txtSearch;
         private GroupListCanvas _groupCanvas;
+        private SparklineCard _sparkline;
         private Label _lblFooterStatus;
 
         private bool _resizing = false;
@@ -1193,10 +1283,10 @@ namespace MihomoPanelWin
             this.DoubleBuffered = true;
 
             Rectangle wa = Screen.PrimaryScreen.WorkingArea;
-            int w = _settings.Width > 0 ? _settings.Width : S(440);
-            int h = _settings.Height > 0 ? _settings.Height : S(680);
-            w = Math.Max(S(380), Math.Min(w, wa.Width - S(40)));
-            h = Math.Max(S(480), Math.Min(h, wa.Height - S(40)));
+            int w = _settings.Width > 0 ? _settings.Width : S(860);
+            int h = _settings.Height > 0 ? _settings.Height : S(520);
+            w = Math.Max(S(680), Math.Min(w, wa.Width - S(40)));
+            h = Math.Max(S(420), Math.Min(h, wa.Height - S(40)));
             this.Size = new Size(w, h);
             this.StartPosition = FormStartPosition.Manual;
 
@@ -1298,8 +1388,8 @@ namespace MihomoPanelWin
             {
                 if (!_resizing) return;
                 Point cur = Cursor.Position;
-                int nw = Math.Max(S(380), Math.Min(S(780), _resizeStartSize.Width + (cur.X - _resizeStartScreen.X)));
-                int nh = Math.Max(S(480), Math.Min(S(960), _resizeStartSize.Height + (cur.Y - _resizeStartScreen.Y)));
+                int nw = Math.Max(S(680), Math.Min(S(1400), _resizeStartSize.Width + (cur.X - _resizeStartScreen.X)));
+                int nh = Math.Max(S(420), Math.Min(S(960), _resizeStartSize.Height + (cur.Y - _resizeStartScreen.Y)));
                 this.Size = new Size(nw, nh);
             };
             grip.MouseUp += delegate
@@ -1578,11 +1668,45 @@ namespace MihomoPanelWin
             _groupCanvas.OnSelectNode = delegate(string gName, string nodeName) { SelectNodeAsync(gName, nodeName); };
             _groupCanvas.OnTestNode = delegate(string nodeName) { TestNodeDelayAsync(nodeName); };
 
-            this.Controls.Add(_groupCanvas);
-            this.Controls.Add(searchWrap);
-            this.Controls.Add(modeWrap);
-            this.Controls.Add(_quotaPanel);
-            this.Controls.Add(statsWrap);
+            // Horizontal 2-column body: Left (stats + quotas + mode + sparkline) | Right (search + groups/nodes)
+            Panel body = new Panel();
+            body.Dock = DockStyle.Fill;
+            body.BackColor = Theme.Bg;
+
+            Panel leftCol = new Panel();
+            leftCol.Dock = DockStyle.Left;
+            leftCol.Width = S(360);
+            leftCol.BackColor = Theme.Bg;
+            leftCol.Paint += delegate(object s, PaintEventArgs e)
+            {
+                using (Pen p = new Pen(Theme.Border, 1f))
+                    e.Graphics.DrawLine(p, leftCol.Width - 1, 0, leftCol.Width - 1, leftCol.Height);
+            };
+
+            Panel sparkWrap = new Panel();
+            sparkWrap.Dock = DockStyle.Fill;
+            sparkWrap.BackColor = Theme.Bg;
+            sparkWrap.Padding = new Padding(S(12), S(4), S(12), S(12));
+            _sparkline = new SparklineCard(_dpi);
+            _sparkline.Dock = DockStyle.Fill;
+            sparkWrap.Controls.Add(_sparkline);
+
+            leftCol.Controls.Add(sparkWrap);
+            leftCol.Controls.Add(modeWrap);
+            leftCol.Controls.Add(_quotaPanel);
+            leftCol.Controls.Add(statsWrap);
+
+            Panel rightCol = new Panel();
+            rightCol.Dock = DockStyle.Fill;
+            rightCol.BackColor = Theme.Bg;
+            rightCol.Padding = new Padding(0, S(6), 0, 0);
+            rightCol.Controls.Add(_groupCanvas);
+            rightCol.Controls.Add(searchWrap);
+
+            body.Controls.Add(rightCol);
+            body.Controls.Add(leftCol);
+
+            this.Controls.Add(body);
             this.Controls.Add(_settingsPanel);
             this.Controls.Add(header);
             this.Controls.Add(footer);
@@ -1866,6 +1990,7 @@ namespace MihomoPanelWin
                         _lblDown.Text = Helpers.FormatRate(snap.Down);
                         _lblUp.Text = Helpers.FormatRate(snap.Up);
                         _lblMem.Text = Helpers.FormatMem(snap.Mem);
+                        if (_sparkline != null) _sparkline.Push(snap.Down, snap.Up);
                         RefreshGroupCanvas();
                         UpdateTrayTooltip();
                     }));
