@@ -613,13 +613,17 @@ class Handler(BaseHTTPRequestHandler):
             return hmac.compare_digest(got_hash, expected_secret)
         return hmac.compare_digest(pwd, expected_secret)
 
-    def _get_session_token(self) -> str:
+    def _get_cookie(self, name: str) -> str:
         raw_cookie = self.headers.get("Cookie") or ""
+        prefix = name + "="
         for part in raw_cookie.split(";"):
             part = part.strip()
-            if part.startswith("mp_session="):
-                return part[len("mp_session="):].strip()
+            if part.startswith(prefix):
+                return part[len(prefix):].strip()
         return ""
+
+    def _get_session_token(self) -> str:
+        return self._get_cookie("mp_session")
 
     def _is_authenticated(self) -> bool:
         _, expected_secret, _ = self._get_auth_creds()
@@ -632,6 +636,8 @@ class Handler(BaseHTTPRequestHandler):
                 return True
             if tok in _SESSIONS:
                 _SESSIONS.pop(tok, None)
+        if self._get_cookie("mp_logged_out") == "1":
+            return False
         auth = self.headers.get("Authorization") or ""
         if auth.startswith("Basic "):
             try:
@@ -858,6 +864,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_response(200)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Set-Cookie", f"mp_session={tok}; Path=/; HttpOnly; SameSite=Lax; Max-Age={max_age}")
+            self.send_header("Set-Cookie", "mp_logged_out=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0")
             self.send_header("Content-Length", str(len(raw)))
             self.end_headers()
             self.wfile.write(raw)
@@ -871,6 +878,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_response(200)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Set-Cookie", "mp_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0")
+            self.send_header("Set-Cookie", "mp_logged_out=1; Path=/; HttpOnly; SameSite=Lax; Max-Age=86400")
             self.send_header("Content-Length", str(len(raw)))
             self.end_headers()
             self.wfile.write(raw)
