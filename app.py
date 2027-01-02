@@ -218,6 +218,21 @@ def _restore_selections(selections: Dict[str, str]) -> None:
                 pass
 
 
+def _reload_core() -> None:
+    """Reload Mihomo via ShellCrash when present so runtime ports (1053/7890/7892/7893) stay intact."""
+    import subprocess
+    if Path("/etc/init.d/shellcrash").exists():
+        subprocess.run(["service", "shellcrash", "restart"], check=True, timeout=25)
+        for _ in range(20):
+            try:
+                _mihomo_req("GET", "/configs", timeout=1.5)
+                return
+            except Exception:
+                time.sleep(0.5)
+        raise RuntimeError("ShellCrash 重启后控制 API 未就绪")
+    _mihomo_req("PUT", "/configs?force=true", {"path": str(CONFIG_PATH)}, timeout=20.0)
+
+
 def _save_cfg(cfg: Dict[str, Any], reload_core: bool = True) -> None:
     with _LOCK:
         bak = CONFIG_PATH.with_suffix(".yaml.panel.bak")
@@ -228,7 +243,7 @@ def _save_cfg(cfg: Dict[str, Any], reload_core: bool = True) -> None:
         if not reload_core:
             return
         try:
-            _mihomo_req("PUT", "/configs?force=true", {"path": str(CONFIG_PATH)}, timeout=20.0)
+            _reload_core()
             time.sleep(0.35)
             _restore_selections(selections)
         except Exception as err:
@@ -236,7 +251,7 @@ def _save_cfg(cfg: Dict[str, Any], reload_core: bool = True) -> None:
             if bak.exists():
                 shutil.copy2(bak, CONFIG_PATH)
                 try:
-                    _mihomo_req("PUT", "/configs?force=true", {"path": str(CONFIG_PATH)}, timeout=20.0)
+                    _reload_core()
                     time.sleep(0.35)
                     _restore_selections(selections)
                 except Exception:
