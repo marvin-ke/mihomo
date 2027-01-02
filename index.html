@@ -3,7 +3,13 @@
 
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Mihomo Panel" />
+  <meta name="theme-color" content="#2a303c" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23ffffff'/%3E%3Cpath d='M12 14l13 10h14l13-10v24c0 10-9 16-20 16S12 48 12 38z' fill='%2316a34a'/%3E%3Cpath d='M20 33l8 3-1 4-8-3zm24 0l-8 3 1 4 8-3z' fill='%23ffffff'/%3E%3Cpath d='M28 45l4-4 4 4' fill='none' stroke='%23ffffff' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
   <title>mihomo-panel</title>
   <style>
     :root,
@@ -244,21 +250,28 @@
         z-index: 40;
         border-right: none;
         border-bottom: 1px solid var(--border);
-        padding: 10px 12px;
+        padding: calc(10px + env(safe-area-inset-top)) 12px 10px;
         gap: 8px;
       }
 
       .sb-nav {
         flex-direction: row;
         overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
         gap: 6px;
+        scrollbar-width: none;
+      }
+
+      .sb-nav::-webkit-scrollbar {
+        display: none;
       }
 
       .nav-btn {
         width: auto;
         white-space: nowrap;
-        padding: 6px 11px;
+        padding: 7px 12px;
         font-size: 12px;
+        touch-action: manipulation;
       }
 
       .sb-foot {
