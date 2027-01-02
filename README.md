@@ -234,6 +234,27 @@ pkill -x MihomoPanel 2>/dev/null; rm -rf /Applications/MihomoPanel.app && cp -r 
 
 > 首次打开后点右上角齿轮可修改面板地址（默认 `http://10.0.0.205:9988`）。
 
+## Windows 托盘客户端（可选，免安装单文件）
+
+仓库内置原生 C# WinForms 轻量系统托盘小工具 `win-app/`（零第三方依赖，基于 Windows 自带 `.NET Framework 4.8`，无需安装任何运行时），与 macOS 版保持同款 `dim` 配色与功能：
+- 系统托盘常驻（左键弹出面板、右键快捷切模式 / 打开面板 / 开机自启 / 退出）
+- 实时显示连接数 / 上下行速率 / 内存
+- 订阅流量条（同步 Web 端排序与每月重置日 / 到期时间）
+- 一键切换 `规则模式` / `全局代理` / `全部直连`
+- 策略组展开快切节点（按订阅顺序置顶、显示 `[订阅名]` 标签、点击延迟数字单测）
+- 支持自由拉伸窗口大小并自动保存
+
+**直接下载运行（推荐）：**
+
+- 下载 [`MihomoPanel-Windows-x64.exe`（Releases 最新版）](https://github.com/marvin-ke/mihomo-panel/releases/latest/download/MihomoPanel-Windows-x64.exe)，双击即可运行。
+
+**或自行编译：**
+
+```bat
+cd win-app
+build.bat
+```
+
 ---
 
 ## 日常更新与维护
