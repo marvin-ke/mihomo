@@ -667,6 +667,85 @@
       transition: width .25s ease;
     }
 
+    .conn-table {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .conn-row {
+      display: grid;
+      grid-template-columns: minmax(180px, 1.8fr) minmax(110px, 1fr) minmax(140px, 1.4fr) 120px 58px;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 12px;
+      border-radius: 9px;
+      background: var(--card-inner);
+      border: 1px solid var(--border);
+      font-size: 12px;
+    }
+
+    .conn-row.conn-hdr {
+      background: transparent;
+      border: none;
+      padding: 2px 12px;
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 600;
+    }
+
+    @media (max-width: 900px) {
+      .conn-row {
+        grid-template-columns: 1fr auto;
+        gap: 6px;
+      }
+
+      .conn-hdr {
+        display: none;
+      }
+    }
+
+    .conn-target {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .conn-host {
+      color: var(--text);
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11.5px;
+    }
+
+    .conn-sub {
+      color: var(--muted);
+      font-size: 10.5px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .conn-chain {
+      color: var(--primary);
+      font-size: 11px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .conn-bytes {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      color: var(--muted);
+      white-space: nowrap;
+      text-align: right;
+    }
+
     .groups-grid {
       display: grid;
       grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -1099,6 +1178,8 @@
       <nav class="sb-nav">
         <button class="nav-btn active" data-tab="overview" title="状态与节点" onclick="switchTab('overview')"><span
             class="nav-ico">◈</span><span class="nav-label">状态与节点</span></button>
+        <button class="nav-btn" data-tab="conns" title="连接管理" onclick="switchTab('conns')"><span
+            class="nav-ico">⌘</span><span class="nav-label">连接管理</span></button>
         <button class="nav-btn" data-tab="subs" title="订阅管理" onclick="switchTab('subs')"><span
             class="nav-ico">⇄</span><span class="nav-label">订阅管理</span></button>
         <button class="nav-btn" data-tab="rules" title="自定义规则" onclick="switchTab('rules')"><span
@@ -1189,6 +1270,23 @@
             <button class="btn btn-primary btn-sm" onclick="openRuleModal()">+ 添加规则</button>
           </div>
           <div id="ruleList"></div>
+        </section>
+      </div>
+
+      <div class="view-pane" id="pane-conns">
+        <section class="card">
+          <div class="sec-head" style="flex-wrap:wrap;gap:8px">
+            <div class="sec-title">连接管理 <span id="connCountBadge" style="color:var(--muted);font-weight:400;font-size:12px"></span></div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <input class="input" id="connFilter" placeholder="搜索域名 / 规则 / 节点..." oninput="renderConns()" style="width:200px" />
+              <button class="btn btn-sm" id="btnConnPause" onclick="toggleConnPause()">⏸ 暂停</button>
+              <button class="btn btn-sm" onclick="fetchConns(true)">↻ 刷新</button>
+              <button class="btn btn-sm btn-danger" onclick="closeConn('')">✕ 全部断开</button>
+            </div>
+          </div>
+          <div class="conn-table" id="connList">
+            <div style="color:var(--muted);padding:12px">正在加载连接...</div>
+          </div>
         </section>
       </div>
 
@@ -1320,6 +1418,66 @@
       document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
       document.querySelectorAll('.view-pane').forEach(p => p.classList.toggle('active', p.id === 'pane-' + tab));
       if (tab === 'logs') fetchLogs();
+      if (tab === 'conns') fetchConns(true);
+    }
+
+    let CONN_DATA = [];
+    let connPaused = false;
+    function toggleConnPause() {
+      connPaused = !connPaused;
+      const b = document.getElementById('btnConnPause');
+      if (b) b.textContent = connPaused ? '▶ 恢复' : '⏸ 暂停';
+    }
+    async function fetchConns(force = false) {
+      if (activeTab !== 'conns' && !force) return;
+      if (connPaused && !force) return;
+      try {
+        const r = await api('/api/connections');
+        if (!r.ok) return;
+        CONN_DATA = r.connections || [];
+        const badge = document.getElementById('connCountBadge');
+        if (badge) badge.textContent = `· ${r.count || 0} 条活跃 · 累计 ↓${fmtBytes(r.download_total)} / ↑${fmtBytes(r.upload_total)}`;
+        renderConns();
+      } catch (e) {}
+    }
+    function renderConns() {
+      const el = document.getElementById('connList');
+      if (!el) return;
+      const q = (document.getElementById('connFilter')?.value || '').trim().toLowerCase();
+      const rows = q ? CONN_DATA.filter(c =>
+        (c.target || '').toLowerCase().includes(q) ||
+        (c.src || '').toLowerCase().includes(q) ||
+        (c.rule || '').toLowerCase().includes(q) ||
+        (c.rule_payload || '').toLowerCase().includes(q) ||
+        (c.chains || []).join(' ').toLowerCase().includes(q)
+      ) : CONN_DATA;
+      if (!rows.length) {
+        el.innerHTML = '<div style="color:var(--muted);padding:12px">暂无匹配的活跃连接</div>';
+        return;
+      }
+      const hdr = `<div class="conn-row conn-hdr"><div>目标 / 来源</div><div>命中规则</div><div>链路节点</div><div style="text-align:right">流量 ↓ / ↑</div><div style="text-align:right">操作</div></div>`;
+      el.innerHTML = hdr + rows.map(c => {
+        const ruleTxt = c.rule ? `${c.rule}${c.rule_payload ? ' · ' + c.rule_payload : ''}` : '-';
+        const chainTxt = (c.chains || []).slice().reverse().join(' → ') || '-';
+        return `<div class="conn-row">
+          <div class="conn-target">
+            <div class="conn-host" title="${esc(c.target)}">${esc(c.target || '-')}</div>
+            <div class="conn-sub">${esc(c.network)}${c.type ? ' · ' + esc(c.type) : ''}${c.src ? ' · 来源 ' + esc(c.src) : ''}</div>
+          </div>
+          <div class="conn-sub" title="${esc(ruleTxt)}">${esc(ruleTxt)}</div>
+          <div class="conn-chain" title="${esc(chainTxt)}">${esc(chainTxt)}</div>
+          <div class="conn-bytes">↓${fmtBytes(c.download)}<br/>↑${fmtBytes(c.upload)}</div>
+          <div style="text-align:right"><button class="btn btn-sm btn-danger" onclick="closeConn('${esc(c.id)}')">断开</button></div>
+        </div>`;
+      }).join('');
+    }
+    async function closeConn(id) {
+      if (!id && !confirm('确认断开全部活跃连接？')) return;
+      const r = await api('/api/connections/close', { id });
+      if (r.ok) {
+        toast(id ? '已断开连接' : '已断开全部连接');
+        fetchConns(true);
+      } else toast(r.error || '断开失败');
     }
 
     function fmtBytes(b) {
@@ -1903,6 +2061,7 @@
     fetchStats();
     setInterval(fetchLogs, 3000);
     setInterval(fetchStats, 2000);
+    setInterval(() => fetchConns(false), 2000);
   </script>
 </body>
 

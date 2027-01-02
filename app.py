@@ -575,6 +575,42 @@ class Handler(BaseHTTPRequestHandler):
             self._json(_read_live_stats())
             return
 
+        if path == "/api/connections":
+            try:
+                data = _mihomo_req("GET", "/connections", timeout=5.0) or {}
+                items = []
+                for c in (data.get("connections") or []):
+                    meta = c.get("metadata") or {}
+                    host = str(meta.get("host") or meta.get("destinationIP") or "")
+                    dst_port = str(meta.get("destinationPort") or "")
+                    src_ip = str(meta.get("sourceIP") or "")
+                    target = f"{host}:{dst_port}" if (host and dst_port) else host
+                    items.append({
+                        "id": str(c.get("id") or ""),
+                        "target": target,
+                        "host": host,
+                        "src": src_ip,
+                        "network": str(meta.get("network") or "").upper(),
+                        "type": str(meta.get("type") or ""),
+                        "rule": str(c.get("rule") or ""),
+                        "rule_payload": str(c.get("rulePayload") or ""),
+                        "chains": list(c.get("chains") or []),
+                        "download": int(c.get("download") or 0),
+                        "upload": int(c.get("upload") or 0),
+                        "start": str(c.get("start") or ""),
+                    })
+                items.sort(key=lambda x: x["download"] + x["upload"], reverse=True)
+                self._json({
+                    "ok": True,
+                    "count": len(items),
+                    "download_total": int(data.get("downloadTotal") or 0),
+                    "upload_total": int(data.get("uploadTotal") or 0),
+                    "connections": items[:300],
+                })
+            except Exception as err:
+                self._json({"ok": False, "error": str(err)}, 500)
+            return
+
         if path == "/api/logs":
             qs = urllib.parse.parse_qs(parsed.query)
             q = (qs.get("q") or [""])[0].strip().lower()
@@ -861,6 +897,15 @@ class Handler(BaseHTTPRequestHandler):
                         grp["use"].remove(name)
                 _write_state(state)
                 _save_cfg(cfg, reload_core=True)
+                return self._json({"ok": True})
+
+            if path == "/api/connections/close":
+                cid = str(body.get("id") or "").strip()
+                if cid:
+                    enc = urllib.parse.quote(cid, safe="")
+                    _mihomo_req("DELETE", f"/connections/{enc}", timeout=5.0)
+                else:
+                    _mihomo_req("DELETE", "/connections", timeout=5.0)
                 return self._json({"ok": True})
 
             if path == "/api/rules/save":
