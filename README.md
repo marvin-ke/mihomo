@@ -14,6 +14,9 @@
 ├── index.html           # 单文件前端（dim / 暖白双主题、可收起侧边栏）
 ├── install.sh           # 一键安装脚本（Alpine OpenRC / Debian systemd）
 ├── config.example.yaml  # 多订阅 + 完整 .mrs 规则集配置模板（已脱敏）
+├── mac-app/             # macOS 菜单栏轻量客户端（Swift / SwiftUI）
+├── win-app/             # Windows 系统托盘轻量客户端（C# WinForms）
+├── miniforge/           # iOS MiniForge 小应用包（含 :9988 登录鉴权）
 ├── docs/                # 界面预览图
 └── README.md
 ```
@@ -254,6 +257,34 @@ pkill -x MihomoPanel 2>/dev/null; rm -rf /Applications/MihomoPanel.app && cp -r 
 cd win-app
 build.bat
 ```
+
+## iOS 客户端（MiniForge 小应用 / Safari PWA）
+
+### 方式 A：Safari 添加到主屏幕（推荐，零安装）
+
+直接在 iPhone **Safari** 打开 `http://<LXC_IP>:9988/`（或你的 HTTPS 反代域名）→ 底部 **分享** → **「添加到主屏幕」**，即可获得无地址栏的全屏 App 体验，完整支持：
+- 登录页鉴权（反代公网访问更安全）
+- 订阅排序、每月重置日、到期时间与流量进度条
+- 策略组切换、测速、连接管理、日志、自定义规则与核心运维
+
+### 方式 B：MiniForge 小应用包（直连 `:9999` + 可选 `:9988` 账号密码）
+
+1. **安装 MiniForge**：在 iPhone App Store 搜索 **`MiniForge`**（开发者：**泽超 林**，Bundle ID：`com.reallinzc.miniforge.app`）并安装。
+2. **下载小应用包**：
+   - 下载 [`Mihomo-Control-Auth.miniforge`（Releases 最新版）](https://github.com/marvin-ke/mihomo-panel/releases/latest/download/Mihomo-Control-Auth.miniforge)
+   - 或直接通过文件链接下载：[`miniforge/Mihomo-Control-Auth.miniforge`](miniforge/Mihomo-Control-Auth.miniforge)
+3. **导入到 MiniForge**：
+   - 在 iPhone「文件」App 中长按 **`Mihomo-Control-Auth.miniforge`** → **共享** → 选择 **MiniForge**（或在 MiniForge App 内选择从文件导入）。
+   - Mac 上也可以直接右键文件 → **隔空投送** → 选 iPhone 并选择用 **MiniForge** 打开。
+4. **连接设备**：
+   - 打开「**Mihomo 控制台**」→ 点 **「连接设备」**
+   - **Mihomo 控制地址**：填 `<LXC_IP>:9999`（例如 `10.0.0.205:9999`）
+   - **控制密钥 · Secret**：填你 Mihomo 的 `secret`（未设置留空）
+   - **ShellCrash 管理服务**（用于订阅 / 自定义规则）：打开开关，地址留空自动连接 `<LXC_IP>:9988`；如果面板开启了登录密码，填入 **管理服务用户名**（默认 `admin`）和 **管理服务密码**
+   - 勾选 **「记住密钥」**（密码会保存在 iOS 钥匙串 `$keychain` 中）→ 点 **「验证并连接」**
+   - 首次弹窗询问「本地网络权限」时请选择 **「允许」**。
+
+> **升级提示**：如果之前装过老版本 `app.py` 导致 MiniForge 提示「管理服务不可用」，请在容器中更新到最新 `app.py` 并重启 `mihomo-panel`（已内置 `/api/health`、`/api/subscriptions`、`/api/rules`、`/api/apply` 兼容接口）。
 
 ---
 
