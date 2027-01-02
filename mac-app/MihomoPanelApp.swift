@@ -79,6 +79,16 @@ final class MihomoStore: ObservableObject {
             UserDefaults.standard.set(panelURLString, forKey: "panelURL")
         }
     }
+    @Published var panelUser: String {
+        didSet {
+            UserDefaults.standard.set(panelUser, forKey: "panelUser")
+        }
+    }
+    @Published var panelPass: String {
+        didSet {
+            UserDefaults.standard.set(panelPass, forKey: "panelPass")
+        }
+    }
     @Published var online = false
     @Published var mode = "rule"
     @Published var groups: [ProxyGroup] = []
@@ -119,6 +129,8 @@ final class MihomoStore: ObservableObject {
     init() {
         let saved = UserDefaults.standard.string(forKey: "panelURL") ?? "http://10.0.0.205:9988"
         self.panelURLString = saved
+        self.panelUser = UserDefaults.standard.string(forKey: "panelUser") ?? "admin"
+        self.panelPass = UserDefaults.standard.string(forKey: "panelPass") ?? ""
         let savedW = UserDefaults.standard.double(forKey: "panelWidth")
         self.panelWidth = savedW >= 360 ? min(760, savedW) : 430
         let savedH = UserDefaults.standard.double(forKey: "panelListHeight")
@@ -200,14 +212,36 @@ final class MihomoStore: ObservableObject {
         await fetchStats()
     }
 
+    private func makeRequest(url: URL, method: String = "GET", timeout: TimeInterval = 8) -> URLRequest {
+        var req = URLRequest(url: url)
+        req.httpMethod = method
+        req.timeoutInterval = timeout
+        if !panelPass.isEmpty {
+            let user = panelUser.trimmingCharacters(in: .whitespacesAndNewlines)
+            let cred = "\(user.isEmpty ? "admin" : user):\(panelPass)"
+            if let data = cred.data(using: .utf8) {
+                req.setValue("Basic \(data.base64EncodedString())", forHTTPHeaderField: "Authorization")
+            }
+        }
+        return req
+    }
+
     func fetchState() async {
         guard let url = URL(string: "\(baseURL)/api/state") else {
             online = false
             return
         }
         do {
-            let (data, resp) = try await session.data(from: url)
-            guard (resp as? HTTPURLResponse)?.statusCode == 200 else {
+            let req = makeRequest(url: url)
+            let (data, resp) = try await session.data(for: req)
+            let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+            if code == 401 {
+                online = false
+                statusMessage = "需要登录密码，请点右上角齿轮填写"
+                showSettings = true
+                return
+            }
+            guard code == 200 else {
                 online = false
                 return
             }
@@ -232,7 +266,8 @@ final class MihomoStore: ObservableObject {
     func fetchStats() async {
         guard let url = URL(string: "\(baseURL)/api/stats") else { return }
         do {
-            let (data, resp) = try await session.data(from: url)
+            let req = makeRequest(url: url)
+            let (data, resp) = try await session.data(for: req)
             guard (resp as? HTTPURLResponse)?.statusCode == 200 else { return }
             let decoded = try JSONDecoder().decode(LiveStats.self, from: data)
             self.stats = decoded
@@ -246,8 +281,7 @@ final class MihomoStore: ObservableObject {
         let old = mode
         mode = newMode
         do {
-            var req = URLRequest(url: url)
-            req.httpMethod = "POST"
+            var req = makeRequest(url: url, method: "POST")
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
             req.httpBody = try JSONEncoder().encode(["mode": newMode])
             let (_, resp) = try await session.data(for: req)
@@ -267,8 +301,7 @@ final class MihomoStore: ObservableObject {
     func selectNode(group: String, target: String) async {
         guard let url = URL(string: "\(baseURL)/api/proxy") else { return }
         do {
-            var req = URLRequest(url: url)
-            req.httpMethod = "POST"
+            var req = makeRequest(url: url, method: "POST")
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
             req.httpBody = try JSONEncoder().encode(["group": group, "target": target])
             let (_, resp) = try await session.data(for: req)
@@ -288,9 +321,7 @@ final class MihomoStore: ObservableObject {
         testingGroup = group
         defer { testingGroup = nil }
         do {
-            var req = URLRequest(url: url)
-            req.httpMethod = "POST"
-            req.timeoutInterval = 12
+            var req = makeRequest(url: url, method: "POST", timeout: 12)
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
             req.httpBody = try JSONEncoder().encode(["group": group])
             let (_, resp) = try await session.data(for: req)
@@ -307,9 +338,7 @@ final class MihomoStore: ObservableObject {
         testingNode = name
         defer { testingNode = nil }
         do {
-            var req = URLRequest(url: url)
-            req.httpMethod = "POST"
-            req.timeoutInterval = 6
+            var req = makeRequest(url: url, method: "POST", timeout: 6)
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
             req.httpBody = try JSONEncoder().encode(["name": name])
             let (_, resp) = try await session.data(for: req)
@@ -406,6 +435,8 @@ func delayText(_ delay: Int?) -> String {
 struct MenuContentView: View {
     @ObservedObject var store: MihomoStore
     @State private var draftURL = ""
+    @State private var draftUser = "admin"
+    @State private var draftPass = ""
     @State private var dragStartSize: CGSize?
 
     var body: some View {
@@ -439,6 +470,8 @@ struct MenuContentView: View {
         .foregroundColor(Color(white: 0.93))
         .onAppear {
             draftURL = store.panelURLString
+            draftUser = store.panelUser
+            draftPass = store.panelPass
             Task { await store.refreshAll() }
         }
     }
@@ -472,6 +505,8 @@ struct MenuContentView: View {
 
             Button {
                 draftURL = store.panelURLString
+                draftUser = store.panelUser
+                draftPass = store.panelPass
                 withAnimation(.easeInOut(duration: 0.15)) {
                     store.showSettings.toggle()
                 }
@@ -497,6 +532,8 @@ struct MenuContentView: View {
                     .font(.system(size: 12))
                 Button {
                     store.panelURLString = draftURL
+                    store.panelUser = draftUser
+                    store.panelPass = draftPass
                     store.showSettings = false
                     Task { await store.refreshAll() }
                 } label: {
@@ -508,6 +545,15 @@ struct MenuContentView: View {
                         .background(RoundedRectangle(cornerRadius: 6).fill(Color(red: 0.62, green: 0.91, blue: 0.55)))
                 }
                 .buttonStyle(.plain)
+            }
+            HStack(spacing: 6) {
+                TextField("用户名 (默认 admin)", text: $draftUser)
+                    .textFieldStyle(.roundedBorder)
+                    .font(.system(size: 12))
+                    .frame(width: 124)
+                SecureField("登录密码 (未设置留空)", text: $draftPass)
+                    .textFieldStyle(.roundedBorder)
+                    .font(.system(size: 12))
             }
             Toggle("菜单栏显示实时下行速度", isOn: $store.showSpeedInMenuBar)
                 .font(.system(size: 11.5))

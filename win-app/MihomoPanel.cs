@@ -192,6 +192,8 @@ namespace MihomoPanelWin
     class AppSettings
     {
         public string PanelUrl = "http://10.0.0.205:9988";
+        public string PanelUser = "admin";
+        public string PanelPass = "";
         public int Width = 0;
         public int Height = 0;
         public int Version = 4;
@@ -223,6 +225,10 @@ namespace MihomoPanelWin
                     {
                         if (d.ContainsKey("PanelUrl") && d["PanelUrl"] != null)
                             s.PanelUrl = d["PanelUrl"].ToString().Trim();
+                        if (d.ContainsKey("PanelUser") && d["PanelUser"] != null)
+                            s.PanelUser = d["PanelUser"].ToString().Trim();
+                        if (d.ContainsKey("PanelPass") && d["PanelPass"] != null)
+                            s.PanelPass = d["PanelPass"].ToString();
                         int ver = d.ContainsKey("Version") ? ToInt(d["Version"], 1) : 1;
                         if (ver >= 4)
                         {
@@ -244,6 +250,8 @@ namespace MihomoPanelWin
                 Dictionary<string, object> d = new Dictionary<string, object>();
                 d["Version"] = 4;
                 d["PanelUrl"] = PanelUrl;
+                d["PanelUser"] = PanelUser;
+                d["PanelPass"] = PanelPass;
                 d["Width"] = Width;
                 d["Height"] = Height;
                 File.WriteAllText(SettingsPath, js.Serialize(d), Encoding.UTF8);
@@ -407,12 +415,26 @@ namespace MihomoPanelWin
             return null;
         }
 
+        public static string AuthUser = "admin";
+        public static string AuthPass = "";
+
+        private static void ApplyAuth(HttpWebRequest req)
+        {
+            if (!string.IsNullOrEmpty(AuthPass))
+            {
+                string u = string.IsNullOrEmpty(AuthUser) ? "admin" : AuthUser.Trim();
+                string token = Convert.ToBase64String(Encoding.UTF8.GetBytes(u + ":" + AuthPass));
+                req.Headers["Authorization"] = "Basic " + token;
+            }
+        }
+
         public static string HttpGet(string url, int timeoutMs)
         {
             HttpWebRequest req = (HttpWebRequest)WebRequest.Create(url);
             req.Method = "GET";
             req.Timeout = timeoutMs;
             req.ReadWriteTimeout = timeoutMs;
+            ApplyAuth(req);
             using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
             using (StreamReader sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
                 return sr.ReadToEnd();
@@ -428,6 +450,7 @@ namespace MihomoPanelWin
             req.ContentLength = bytes.Length;
             req.Timeout = timeoutMs;
             req.ReadWriteTimeout = timeoutMs;
+            ApplyAuth(req);
             using (Stream reqStream = req.GetRequestStream())
                 reqStream.Write(bytes, 0, bytes.Length);
             using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
@@ -1246,6 +1269,8 @@ namespace MihomoPanelWin
         private Label _lblSubTitle;
         private Panel _settingsPanel;
         private TextBox _txtUrl;
+        private TextBox _txtUser;
+        private TextBox _txtPass;
         private Label _lblConns;
         private Label _lblDown;
         private Label _lblUp;
@@ -1490,6 +1515,8 @@ namespace MihomoPanelWin
                 _settingsOpen = !_settingsOpen;
                 _settingsPanel.Visible = _settingsOpen;
                 _txtUrl.Text = _settings.PanelUrl;
+                _txtUser.Text = _settings.PanelUser;
+                _txtPass.Text = _settings.PanelPass;
             };
 
             VectorIconButton btnRefresh = new VectorIconButton();
@@ -1515,7 +1542,7 @@ namespace MihomoPanelWin
             // Settings drawer
             _settingsPanel = new Panel();
             _settingsPanel.Dock = DockStyle.Top;
-            _settingsPanel.Height = S(70);
+            _settingsPanel.Height = S(106);
             _settingsPanel.BackColor = Theme.Surface;
             _settingsPanel.Visible = false;
             _settingsPanel.Paint += delegate(object s, PaintEventArgs e)
@@ -1525,7 +1552,7 @@ namespace MihomoPanelWin
             };
 
             Label lblUrl = new Label();
-            lblUrl.Text = "面板地址";
+            lblUrl.Text = "面板地址 / 账号密码（免密留空密码）";
             lblUrl.ForeColor = Theme.Muted;
             lblUrl.Font = new Font("Microsoft YaHei UI", 8f);
             lblUrl.Location = new Point(S(14), S(8));
@@ -1540,17 +1567,42 @@ namespace MihomoPanelWin
             _txtUrl.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top;
             _txtUrl.Text = _settings.PanelUrl;
 
+            _txtUser = new TextBox();
+            _txtUser.BackColor = Theme.InputBg;
+            _txtUser.ForeColor = Theme.Text;
+            _txtUser.BorderStyle = BorderStyle.FixedSingle;
+            _txtUser.Location = new Point(S(14), S(64));
+            _txtUser.Width = S(120);
+            _txtUser.Text = string.IsNullOrEmpty(_settings.PanelUser) ? "admin" : _settings.PanelUser;
+
+            _txtPass = new TextBox();
+            _txtPass.BackColor = Theme.InputBg;
+            _txtPass.ForeColor = Theme.Text;
+            _txtPass.BorderStyle = BorderStyle.FixedSingle;
+            _txtPass.UseSystemPasswordChar = true;
+            _txtPass.Location = new Point(S(142), S(64));
+            _txtPass.Width = Math.Max(S(120), this.ClientSize.Width - S(226));
+            _txtPass.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top;
+            _txtPass.Text = _settings.PanelPass ?? "";
+
+            Helpers.AuthUser = _settings.PanelUser;
+            Helpers.AuthPass = _settings.PanelPass;
+
             PillButton btnSave = new PillButton();
             btnSave.Text = "保存";
             btnSave.Active = true;
             btnSave.Font = new Font("Microsoft YaHei UI", 8.5f, FontStyle.Bold);
             btnSave.Size = new Size(S(62), S(27));
-            btnSave.Location = new Point(this.ClientSize.Width - S(76), S(28));
+            btnSave.Location = new Point(this.ClientSize.Width - S(76), S(62));
             btnSave.Anchor = AnchorStyles.Right | AnchorStyles.Top;
             btnSave.Click += delegate
             {
                 _settings.PanelUrl = Helpers.BaseUrl(_txtUrl.Text);
+                _settings.PanelUser = _txtUser.Text.Trim();
+                _settings.PanelPass = _txtPass.Text;
                 _settings.Save();
+                Helpers.AuthUser = _settings.PanelUser;
+                Helpers.AuthPass = _settings.PanelPass;
                 _settingsOpen = false;
                 _settingsPanel.Visible = false;
                 FetchStateAsync();
@@ -1559,6 +1611,8 @@ namespace MihomoPanelWin
 
             _settingsPanel.Controls.Add(lblUrl);
             _settingsPanel.Controls.Add(_txtUrl);
+            _settingsPanel.Controls.Add(_txtUser);
+            _settingsPanel.Controls.Add(_txtPass);
             _settingsPanel.Controls.Add(btnSave);
 
             // Stats 4-tile bar
