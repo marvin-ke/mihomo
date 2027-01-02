@@ -9,6 +9,7 @@ import ipaddress
 import json
 import os
 import re
+import secrets
 import shutil
 import threading
 import time
@@ -35,6 +36,7 @@ STATE_PATH = Path(os.environ.get("PANEL_STATE", "/opt/mihomo-panel/state.json"))
 HTML_PATH = Path(__file__).parent / "index.html"
 
 _LOCK = threading.RLock()
+_SESSIONS: Dict[str, float] = {}
 _LOG_BUF: deque[str] = deque(maxlen=600)
 _STATS: Dict[str, Any] = {"up": 0, "down": 0, "mem": 0}
 _PREV_CONNS: Dict[str, int] = {}
@@ -496,6 +498,81 @@ def _classify_delay_error(err: Exception) -> str:
     return "不可用"
 
 
+LOGIN_HTML = r"""<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="theme-color" content="#2a303c" />
+<title>登录 · mihomo-panel</title>
+<style>
+  :root { color-scheme: dark; --bg:#2a303c; --card:#242933; --inner:#1c2129; --border:#373f4e; --text:#e2e8f0; --muted:#8b95a7; --primary:#9fe88d; --primary-ink:#142316; --danger:#f08080; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { min-height: 100vh; display: flex; align-items: center; justify-content: center; background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; padding: 20px; }
+  .card { width: 100%; max-width: 360px; background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 28px 24px 24px; box-shadow: 0 18px 48px rgba(0,0,0,.32); }
+  .brand { display: flex; flex-direction: column; align-items: center; gap: 10px; margin-bottom: 22px; }
+  .logo { width: 52px; height: 52px; border-radius: 14px; background: #fff; display: flex; align-items: center; justify-content: center; box-shadow: 0 6px 18px rgba(0,0,0,.22); }
+  h1 { font-size: 18px; font-weight: 700; letter-spacing: .2px; }
+  .sub { font-size: 12px; color: var(--muted); }
+  .field { margin-bottom: 14px; }
+  label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+  input[type=text], input[type=password] { width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--inner); color: var(--text); font-size: 14px; outline: none; transition: border-color .15s, box-shadow .15s; }
+  input[type=text]:focus, input[type=password]:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(159,232,141,.16); }
+  .row { display: flex; align-items: center; justify-content: space-between; margin: 2px 0 18px; font-size: 12px; color: var(--muted); }
+  .row label { display: flex; align-items: center; gap: 6px; margin: 0; cursor: pointer; }
+  button { width: 100%; padding: 11px; border: none; border-radius: 10px; background: var(--primary); color: var(--primary-ink); font-size: 14px; font-weight: 700; cursor: pointer; transition: filter .15s; }
+  button:hover { filter: brightness(.95); }
+  button:disabled { opacity: .6; cursor: wait; }
+  .err { min-height: 18px; margin-top: 12px; text-align: center; font-size: 12px; color: var(--danger); }
+</style>
+</head>
+<body>
+  <form class="card" id="loginForm">
+    <div class="brand">
+      <div class="logo">
+        <svg viewBox="0 0 64 64" width="38" height="38"><path d="M12 14l13 10h14l13-10v24c0 10-9 16-20 16S12 48 12 38z" fill="#16a34a"/><path d="M20 33l8 3-1 4-8-3zm24 0l-8 3 1 4 8-3z" fill="#fff"/><path d="M28 45l4-4 4 4" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </div>
+      <h1>Mihomo Panel</h1>
+      <div class="sub">请输入账号密码以管理代理面板</div>
+    </div>
+    <div class="field"><label for="user">用户名</label><input id="user" type="text" autocomplete="username" value="admin" required /></div>
+    <div class="field"><label for="pass">密码</label><input id="pass" type="password" autocomplete="current-password" placeholder="请输入密码" autofocus required /></div>
+    <div class="row"><label><input id="remember" type="checkbox" checked /> 记住登录 30 天</label></div>
+    <button id="btn" type="submit">登 录</button>
+    <div class="err" id="err"></div>
+  </form>
+<script>
+document.getElementById('loginForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const btn = document.getElementById('btn');
+  const err = document.getElementById('err');
+  err.textContent = '';
+  btn.disabled = true;
+  try {
+    const r = await fetch('/api/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        user: document.getElementById('user').value.trim(),
+        password: document.getElementById('pass').value,
+        remember: document.getElementById('remember').checked,
+      }),
+    });
+    const d = await r.json();
+    if (r.ok && d.ok) { location.replace('/'); return; }
+    err.textContent = d.error || '用户名或密码错误';
+  } catch {
+    err.textContent = '网络请求失败，请重试';
+  }
+  btn.disabled = false;
+});
+</script>
+</body>
+</html>
+"""
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt: str, *args: Any) -> None:
         return
@@ -525,40 +602,81 @@ class Handler(BaseHTTPRequestHandler):
             return str(pa.get("user") or "admin"), str(pa["pass_hash"]), True
         return "", "", False
 
-    def _check_auth(self) -> bool:
+    def _verify_creds(self, user: str, pwd: str) -> bool:
         expected_user, expected_secret, is_hashed = self._get_auth_creds()
         if not expected_secret:
             return True
+        if not hmac.compare_digest(user, expected_user):
+            return False
+        if is_hashed:
+            got_hash = hashlib.sha256(pwd.encode("utf-8")).hexdigest()
+            return hmac.compare_digest(got_hash, expected_secret)
+        return hmac.compare_digest(pwd, expected_secret)
+
+    def _get_session_token(self) -> str:
+        raw_cookie = self.headers.get("Cookie") or ""
+        for part in raw_cookie.split(";"):
+            part = part.strip()
+            if part.startswith("mp_session="):
+                return part[len("mp_session="):].strip()
+        return ""
+
+    def _is_authenticated(self) -> bool:
+        _, expected_secret, _ = self._get_auth_creds()
+        if not expected_secret:
+            return True
+        tok = self._get_session_token()
+        if tok:
+            exp = _SESSIONS.get(tok)
+            if exp and exp > time.time():
+                return True
+            if tok in _SESSIONS:
+                _SESSIONS.pop(tok, None)
         auth = self.headers.get("Authorization") or ""
         if auth.startswith("Basic "):
             try:
                 decoded = base64.b64decode(auth[6:].strip()).decode("utf-8")
                 if ":" in decoded:
                     user, pwd = decoded.split(":", 1)
-                    if hmac.compare_digest(user, expected_user):
-                        if is_hashed:
-                            got_hash = hashlib.sha256(pwd.encode("utf-8")).hexdigest()
-                            if hmac.compare_digest(got_hash, expected_secret):
-                                return True
-                        elif hmac.compare_digest(pwd, expected_secret):
-                            return True
+                    if self._verify_creds(user, pwd):
+                        return True
             except Exception:
                 pass
-        raw = b"Unauthorized"
-        self.send_response(401)
-        self.send_header("WWW-Authenticate", 'Basic realm="mihomo-panel", charset="UTF-8"')
-        self.send_header("Content-Type", "text/plain; charset=utf-8")
-        self.send_header("Content-Length", str(len(raw)))
-        self.end_headers()
-        self.wfile.write(raw)
+        return False
+
+    def _check_auth(self, redirect_html: bool = False) -> bool:
+        if self._is_authenticated():
+            return True
+        if redirect_html:
+            self.send_response(302)
+            self.send_header("Location", "/login")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            return False
+        self._json({"ok": False, "error": "unauthorized"}, 401)
         return False
 
     def do_GET(self) -> None:
-        if not self._check_auth():
-            return
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
-        if path in ("/", "/index.html"):
+        if path == "/login":
+            if self._is_authenticated():
+                self.send_response(302)
+                self.send_header("Location", "/")
+                self.end_headers()
+                return
+            raw = LOGIN_HTML.encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(raw)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(raw)
+            return
+        is_html = path in ("/", "/index.html")
+        if not self._check_auth(redirect_html=is_html):
+            return
+        if is_html:
             raw = HTML_PATH.read_bytes()
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -719,14 +837,46 @@ class Handler(BaseHTTPRequestHandler):
         self._json({"ok": False, "error": "not found"}, 404)
 
     def do_POST(self) -> None:
-        if not self._check_auth():
-            return
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
         try:
             body = self._read_body()
         except Exception as err:
             self._json({"ok": False, "error": f"invalid json: {err}"}, 400)
+            return
+
+        if path == "/api/login":
+            user = str(body.get("user") or "").strip()
+            pwd = str(body.get("password") or "")
+            remember = bool(body.get("remember", True))
+            if not self._verify_creds(user, pwd):
+                return self._json({"ok": False, "error": "用户名或密码错误"}, 401)
+            tok = secrets.token_urlsafe(32)
+            max_age = 30 * 86400 if remember else 86400
+            _SESSIONS[tok] = time.time() + max_age
+            raw = json.dumps({"ok": True}).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Set-Cookie", f"mp_session={tok}; Path=/; HttpOnly; SameSite=Lax; Max-Age={max_age}")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+            return
+
+        if path == "/api/logout":
+            tok = self._get_session_token()
+            if tok:
+                _SESSIONS.pop(tok, None)
+            raw = json.dumps({"ok": True}).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Set-Cookie", "mp_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+            return
+
+        if not self._check_auth():
             return
 
         try:

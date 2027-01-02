@@ -1416,6 +1416,7 @@
             <input class="input" id="authUser" placeholder="用户名（默认 admin）" style="width:160px" />
             <input class="input" id="authPass" type="password" placeholder="新密码" style="width:180px" />
             <button class="btn btn-primary btn-sm" onclick="savePanelAuth()">保存密码</button>
+            <button class="btn btn-sm" onclick="panelLogout()">退出登录</button>
             <button class="btn btn-sm btn-danger" onclick="clearPanelAuth()">清除密码</button>
           </div>
         </section>
@@ -1740,7 +1741,12 @@
     async function api(url, body) {
       const opts = body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {};
       const r = await fetch(url, opts);
+      if (r.status === 401) { location.replace('/login'); return { ok: false, error: '未登录' }; }
       return r.json();
+    }
+    async function panelLogout() {
+      await fetch('/api/logout', { method: 'POST' });
+      location.replace('/login');
     }
     function esc(s) {
       return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
