@@ -16,8 +16,8 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Mihomo Panel")]
 [assembly: AssemblyProduct("Mihomo Panel")]
-[assembly: AssemblyVersion("1.0.7.0")]
-[assembly: AssemblyFileVersion("1.0.7.0")]
+[assembly: AssemblyVersion("1.0.9.0")]
+[assembly: AssemblyFileVersion("1.0.9.0")]
 
 namespace MihomoPanelWin
 {
@@ -34,6 +34,7 @@ namespace MihomoPanelWin
         public static readonly Color Text = Color.FromArgb(226, 232, 240);      // #e2e8f0
         public static readonly Color Muted = Color.FromArgb(139, 149, 167);     // #8b95a7
         public static readonly Color BadgeBg = Color.FromArgb(54, 62, 76);
+        public static readonly Color MenuHover = Color.FromArgb(62, 72, 88);
 
         public static Color DelayColor(int? delay)
         {
@@ -346,6 +347,41 @@ namespace MihomoPanelWin
         }
     }
 
+    class DarkColorTable : ProfessionalColorTable
+    {
+        public override Color ToolStripDropDownBackground { get { return Theme.Card; } }
+        public override Color MenuBorder { get { return Theme.Border; } }
+        public override Color MenuItemBorder { get { return Theme.Border; } }
+        public override Color MenuItemSelected { get { return Theme.MenuHover; } }
+        public override Color MenuItemSelectedGradientBegin { get { return Theme.MenuHover; } }
+        public override Color MenuItemSelectedGradientEnd { get { return Theme.MenuHover; } }
+        public override Color MenuItemPressedGradientBegin { get { return Theme.Inner; } }
+        public override Color MenuItemPressedGradientEnd { get { return Theme.Inner; } }
+        public override Color ImageMarginGradientBegin { get { return Theme.Card; } }
+        public override Color ImageMarginGradientMiddle { get { return Theme.Card; } }
+        public override Color ImageMarginGradientEnd { get { return Theme.Card; } }
+        public override Color SeparatorDark { get { return Theme.Border; } }
+        public override Color SeparatorLight { get { return Theme.Card; } }
+        public override Color CheckBackground { get { return Color.FromArgb(50, 159, 232, 141); } }
+        public override Color CheckSelectedBackground { get { return Color.FromArgb(70, 159, 232, 141); } }
+        public override Color CheckPressedBackground { get { return Color.FromArgb(70, 159, 232, 141); } }
+    }
+
+    class DarkMenuRenderer : ToolStripProfessionalRenderer
+    {
+        public DarkMenuRenderer() : base(new DarkColorTable()) { }
+        protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
+        {
+            e.TextColor = e.Item.Enabled ? Theme.Text : Theme.Muted;
+            base.OnRenderItemText(e);
+        }
+        protected override void OnRenderArrow(ToolStripArrowRenderEventArgs e)
+        {
+            e.ArrowColor = Theme.Muted;
+            base.OnRenderArrow(e);
+        }
+    }
+
     class DoubleBufferedPanel : Panel
     {
         public DoubleBufferedPanel()
@@ -421,10 +457,19 @@ namespace MihomoPanelWin
 
         private NotifyIcon _tray;
         private ContextMenuStrip _trayMenu;
+        private ToolStripMenuItem _miModeRoot;
         private ToolStripMenuItem _miRule;
         private ToolStripMenuItem _miGlobal;
         private ToolStripMenuItem _miDirect;
+        private ToolStripMenuItem _miSubs;
+        private ToolStripMenuItem _miProxies;
         private ToolStripMenuItem _miAutoStart;
+        private float _dpiScale = 1.0f;
+
+        private int S(int px)
+        {
+            return (int)Math.Round(px * _dpiScale);
+        }
 
         private System.Windows.Forms.Timer _statsTimer;
         private System.Windows.Forms.Timer _stateTimer;
@@ -450,7 +495,12 @@ namespace MihomoPanelWin
         public MainForm()
         {
             _settings = AppSettings.Load();
+            using (Graphics g = this.CreateGraphics())
+            {
+                _dpiScale = Math.Max(1.0f, g.DpiX / 96.0f);
+            }
 
+            this.AutoScaleMode = AutoScaleMode.None;
             this.Text = "Mihomo Panel";
             this.Icon = Helpers.LoadAppIcon();
             this.BackColor = Theme.Bg;
@@ -459,8 +509,13 @@ namespace MihomoPanelWin
             this.FormBorderStyle = FormBorderStyle.SizableToolWindow;
             this.ShowInTaskbar = false;
             this.TopMost = true;
-            this.MinimumSize = new Size(360, 420);
-            this.Size = new Size(_settings.Width, _settings.Height);
+            this.MaximizeBox = false;
+            this.MinimizeBox = false;
+            this.MinimumSize = new Size(S(380), S(480));
+            Rectangle wa = Screen.PrimaryScreen.WorkingArea;
+            int initW = Math.Min(Math.Max(S(430), _settings.Width), Math.Max(S(430), wa.Width - S(40)));
+            int initH = Math.Min(Math.Max(S(640), _settings.Height), Math.Max(S(520), wa.Height - S(40)));
+            this.Size = new Size(initW, initH);
             this.StartPosition = FormStartPosition.Manual;
 
             BuildUI();
@@ -507,13 +562,13 @@ namespace MihomoPanelWin
             // Footer (dock bottom)
             Panel footer = new Panel();
             footer.Dock = DockStyle.Bottom;
-            footer.Height = 52;
+            footer.Height = S(52);
             footer.BackColor = Theme.Card;
-            footer.Padding = new Padding(12, 4, 12, 6);
+            footer.Padding = new Padding(S(12), S(4), S(12), S(6));
 
             _lblFooterStatus = new Label();
             _lblFooterStatus.Dock = DockStyle.Top;
-            _lblFooterStatus.Height = 16;
+            _lblFooterStatus.Height = S(18);
             _lblFooterStatus.ForeColor = Theme.Primary;
             _lblFooterStatus.Font = new Font("Microsoft YaHei UI", 8f);
             _lblFooterStatus.TextAlign = ContentAlignment.MiddleCenter;
@@ -522,15 +577,25 @@ namespace MihomoPanelWin
             Panel footerBtns = new Panel();
             footerBtns.Dock = DockStyle.Fill;
 
-            LinkLabel lnkPanel = MakeFooterLink("打开面板", 0);
+            FlowLayoutPanel leftLinks = new FlowLayoutPanel();
+            leftLinks.Dock = DockStyle.Fill;
+            leftLinks.FlowDirection = FlowDirection.LeftToRight;
+            leftLinks.WrapContents = false;
+            leftLinks.Padding = new Padding(0, S(3), 0, 0);
+
+            LinkLabel lnkPanel = MakeFooterLink("打开面板");
+            lnkPanel.Margin = new Padding(0, 0, S(12), 0);
             lnkPanel.Click += delegate { OpenUrl(Helpers.BaseUrl(_settings.PanelUrl)); };
 
-            LinkLabel lnkZash = MakeFooterLink("zashboard", 74);
+            LinkLabel lnkZash = MakeFooterLink("zashboard");
             lnkZash.Click += delegate { OpenZashboard(); };
 
-            LinkLabel lnkQuit = MakeFooterLink("退出", 0);
+            leftLinks.Controls.Add(lnkPanel);
+            leftLinks.Controls.Add(lnkZash);
+
+            LinkLabel lnkQuit = MakeFooterLink("退出");
             lnkQuit.Dock = DockStyle.Right;
-            lnkQuit.Width = 42;
+            lnkQuit.Width = S(46);
             lnkQuit.TextAlign = ContentAlignment.MiddleRight;
             lnkQuit.LinkColor = Theme.Muted;
             lnkQuit.Click += delegate
@@ -540,8 +605,7 @@ namespace MihomoPanelWin
                 Application.Exit();
             };
 
-            footerBtns.Controls.Add(lnkPanel);
-            footerBtns.Controls.Add(lnkZash);
+            footerBtns.Controls.Add(leftLinks);
             footerBtns.Controls.Add(lnkQuit);
             footer.Controls.Add(footerBtns);
             footer.Controls.Add(_lblFooterStatus);
@@ -549,34 +613,34 @@ namespace MihomoPanelWin
             // Header (dock top)
             Panel header = new Panel();
             header.Dock = DockStyle.Top;
-            header.Height = 52;
+            header.Height = S(58);
             header.BackColor = Theme.Card;
-            header.Padding = new Padding(12, 8, 12, 6);
+            header.Padding = new Padding(S(12), S(8), S(10), S(6));
 
             _dotStatus = new Panel();
-            _dotStatus.Size = new Size(10, 10);
-            _dotStatus.Location = new Point(12, 20);
+            _dotStatus.Size = new Size(S(10), S(10));
+            _dotStatus.Location = new Point(S(12), S(24));
             _dotStatus.BackColor = Theme.Danger;
             _dotStatus.Paint += delegate(object s, PaintEventArgs e)
             {
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
                 e.Graphics.Clear(Theme.Card);
                 using (SolidBrush b = new SolidBrush(_state.Online ? Theme.Primary : Theme.Danger))
-                    e.Graphics.FillEllipse(b, 0, 0, 9, 9);
+                    e.Graphics.FillEllipse(b, 0, 0, S(9), S(9));
             };
 
             Label lblTitle = new Label();
             lblTitle.Text = "Mihomo Panel";
             lblTitle.Font = new Font("Microsoft YaHei UI", 10.5f, FontStyle.Bold);
             lblTitle.ForeColor = Theme.Text;
-            lblTitle.Location = new Point(28, 7);
+            lblTitle.Location = new Point(S(28), S(8));
             lblTitle.AutoSize = true;
 
             _lblSubTitle = new Label();
             _lblSubTitle.Text = "正在连接...";
             _lblSubTitle.Font = new Font("Microsoft YaHei UI", 8f);
             _lblSubTitle.ForeColor = Theme.Muted;
-            _lblSubTitle.Location = new Point(29, 28);
+            _lblSubTitle.Location = new Point(S(29), S(32));
             _lblSubTitle.AutoSize = true;
 
             Button btnGear = MakeIconButton("⚙");
@@ -607,24 +671,24 @@ namespace MihomoPanelWin
             // Settings drawer (hidden by default)
             _settingsPanel = new Panel();
             _settingsPanel.Dock = DockStyle.Top;
-            _settingsPanel.Height = 64;
+            _settingsPanel.Height = S(72);
             _settingsPanel.BackColor = Theme.Inner;
             _settingsPanel.Visible = false;
-            _settingsPanel.Padding = new Padding(12, 8, 12, 8);
+            _settingsPanel.Padding = new Padding(S(12), S(8), S(12), S(8));
 
             Label lblUrl = new Label();
             lblUrl.Text = "面板地址";
             lblUrl.ForeColor = Theme.Muted;
             lblUrl.Font = new Font("Microsoft YaHei UI", 8f);
-            lblUrl.Location = new Point(12, 6);
+            lblUrl.Location = new Point(S(12), S(8));
             lblUrl.AutoSize = true;
 
             _txtUrl = new TextBox();
             _txtUrl.BackColor = Theme.Bg;
             _txtUrl.ForeColor = Theme.Text;
             _txtUrl.BorderStyle = BorderStyle.FixedSingle;
-            _txtUrl.Location = new Point(12, 26);
-            _txtUrl.Width = 290;
+            _txtUrl.Location = new Point(S(12), S(30));
+            _txtUrl.Width = Math.Max(S(200), this.ClientSize.Width - S(96));
             _txtUrl.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top;
             _txtUrl.Text = _settings.PanelUrl;
 
@@ -635,8 +699,8 @@ namespace MihomoPanelWin
             btnSave.BackColor = Theme.Primary;
             btnSave.ForeColor = Theme.PrimaryInk;
             btnSave.Font = new Font("Microsoft YaHei UI", 8.5f, FontStyle.Bold);
-            btnSave.Size = new Size(58, 25);
-            btnSave.Location = new Point(this.ClientSize.Width - 70, 24);
+            btnSave.Size = new Size(S(64), S(28));
+            btnSave.Location = new Point(this.ClientSize.Width - S(76), S(28));
             btnSave.Anchor = AnchorStyles.Right | AnchorStyles.Top;
             btnSave.Click += delegate
             {
@@ -655,7 +719,7 @@ namespace MihomoPanelWin
             // Stats row
             TableLayoutPanel statsTbl = new TableLayoutPanel();
             statsTbl.Dock = DockStyle.Top;
-            statsTbl.Height = 46;
+            statsTbl.Height = S(56);
             statsTbl.BackColor = Theme.Inner;
             statsTbl.ColumnCount = 4;
             statsTbl.RowCount = 1;
@@ -670,17 +734,19 @@ namespace MihomoPanelWin
             // Quota section
             _quotaPanel = new Panel();
             _quotaPanel.Dock = DockStyle.Top;
-            _quotaPanel.AutoSize = true;
+            _quotaPanel.AutoSize = false;
+            _quotaPanel.Height = 0;
             _quotaPanel.BackColor = Theme.Card;
-            _quotaPanel.Padding = new Padding(12, 8, 12, 8);
+            _quotaPanel.Padding = new Padding(S(12), S(8), S(12), S(8));
             _quotaPanel.Visible = false;
+            _quotaPanel.Resize += delegate { if (_quotaPanel.Visible) RenderQuotas(); };
 
             // Mode buttons
             TableLayoutPanel modeTbl = new TableLayoutPanel();
             modeTbl.Dock = DockStyle.Top;
-            modeTbl.Height = 44;
+            modeTbl.Height = S(50);
             modeTbl.BackColor = Theme.Bg;
-            modeTbl.Padding = new Padding(10, 7, 10, 7);
+            modeTbl.Padding = new Padding(S(10), S(8), S(10), S(8));
             modeTbl.ColumnCount = 3;
             for (int i = 0; i < 3; i++)
                 modeTbl.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.33f));
@@ -695,9 +761,9 @@ namespace MihomoPanelWin
             // Search bar
             Panel searchWrap = new Panel();
             searchWrap.Dock = DockStyle.Top;
-            searchWrap.Height = 36;
+            searchWrap.Height = S(40);
             searchWrap.BackColor = Theme.Bg;
-            searchWrap.Padding = new Padding(12, 2, 12, 6);
+            searchWrap.Padding = new Padding(S(12), S(2), S(12), S(8));
 
             _txtSearch = new TextBox();
             _txtSearch.Dock = DockStyle.Fill;
@@ -713,7 +779,7 @@ namespace MihomoPanelWin
             _groupList.Dock = DockStyle.Fill;
             _groupList.AutoScroll = true;
             _groupList.BackColor = Theme.Bg;
-            _groupList.Padding = new Padding(10, 2, 10, 8);
+            _groupList.Padding = new Padding(S(10), S(2), S(10), S(8));
             _groupList.Resize += delegate { RenderGroups(); };
 
             // Add in Dock order
@@ -730,9 +796,22 @@ namespace MihomoPanelWin
         private void BuildTray()
         {
             _trayMenu = new ContextMenuStrip();
+            _trayMenu.Renderer = new DarkMenuRenderer();
+            _trayMenu.BackColor = Theme.Card;
+            _trayMenu.ForeColor = Theme.Text;
+            _trayMenu.Font = new Font("Microsoft YaHei UI", 9f);
+
+            _miModeRoot = new ToolStripMenuItem("出站模式 (规则)");
             _miRule = new ToolStripMenuItem("规则模式", null, delegate { SetModeAsync("rule"); });
             _miGlobal = new ToolStripMenuItem("全局代理", null, delegate { SetModeAsync("global"); });
             _miDirect = new ToolStripMenuItem("全部直连", null, delegate { SetModeAsync("direct"); });
+            _miModeRoot.DropDownItems.Add(_miRule);
+            _miModeRoot.DropDownItems.Add(_miGlobal);
+            _miModeRoot.DropDownItems.Add(_miDirect);
+
+            _miSubs = new ToolStripMenuItem("订阅");
+            _miProxies = new ToolStripMenuItem("代理");
+
             _miAutoStart = new ToolStripMenuItem("开机自启", null, delegate
             {
                 bool next = !Helpers.IsAutoStartEnabled();
@@ -741,12 +820,12 @@ namespace MihomoPanelWin
             });
             _miAutoStart.Checked = Helpers.IsAutoStartEnabled();
 
-            _trayMenu.Items.Add("打开面板", null, delegate { OpenUrl(Helpers.BaseUrl(_settings.PanelUrl)); });
-            _trayMenu.Items.Add("zashboard", null, delegate { OpenZashboard(); });
+            _trayMenu.Items.Add("打开仪表板", null, delegate { OpenUrl(Helpers.BaseUrl(_settings.PanelUrl)); });
+            _trayMenu.Items.Add("打开 zashboard", null, delegate { OpenZashboard(); });
             _trayMenu.Items.Add(new ToolStripSeparator());
-            _trayMenu.Items.Add(_miRule);
-            _trayMenu.Items.Add(_miGlobal);
-            _trayMenu.Items.Add(_miDirect);
+            _trayMenu.Items.Add(_miModeRoot);
+            _trayMenu.Items.Add(_miSubs);
+            _trayMenu.Items.Add(_miProxies);
             _trayMenu.Items.Add(new ToolStripSeparator());
             _trayMenu.Items.Add(_miAutoStart);
             _trayMenu.Items.Add("退出", null, delegate
@@ -755,6 +834,8 @@ namespace MihomoPanelWin
                 _tray.Visible = false;
                 Application.Exit();
             });
+
+            _trayMenu.Opening += delegate { RebuildTraySubmenus(); };
 
             _tray = new NotifyIcon();
             _tray.Icon = Helpers.LoadAppIcon();
@@ -765,6 +846,99 @@ namespace MihomoPanelWin
             {
                 if (e.Button == MouseButtons.Left) TogglePopup();
             };
+        }
+
+        private void RebuildTraySubmenus()
+        {
+            _miModeRoot.Text = "出站模式 (" + Helpers.ModeLabel(_state.Mode) + ")";
+            _miSubs.DropDownItems.Clear();
+            if (_state.Providers.Count == 0)
+            {
+                ToolStripMenuItem empty = new ToolStripMenuItem("暂无订阅");
+                empty.Enabled = false;
+                _miSubs.DropDownItems.Add(empty);
+            }
+            else
+            {
+                for (int i = 0; i < _state.Providers.Count; i++)
+                {
+                    ProviderModel p = _state.Providers[i];
+                    string extra = p.Total > 0
+                        ? "  剩 " + Helpers.FormatQuota(p.Remain) + " / " + Helpers.FormatQuota(p.Total)
+                        : "";
+                    if (p.ResetDay >= 1 && p.ResetDay <= 31) extra += " · " + p.ResetDay.ToString() + "日重置";
+                    ToolStripMenuItem mi = new ToolStripMenuItem(p.Name + extra);
+                    mi.Enabled = false;
+                    _miSubs.DropDownItems.Add(mi);
+                }
+            }
+
+            _miProxies.DropDownItems.Clear();
+            string[] priority = new string[] { "手动选择", "节点选择", "自动优选", "故障转移", "漏网之鱼", "AI服务", "YouTube", "Netflix", "Telegram", "GitHub" };
+            List<GroupModel> gs = new List<GroupModel>();
+            for (int i = 0; i < _state.Groups.Count; i++)
+            {
+                GroupModel g = _state.Groups[i];
+                if (g.Name == "GLOBAL" && _state.Mode != "global") continue;
+                gs.Add(g);
+            }
+            gs.Sort(delegate(GroupModel a, GroupModel b)
+            {
+                int ia = Array.IndexOf(priority, a.Name);
+                int ib = Array.IndexOf(priority, b.Name);
+                if (ia < 0) ia = 999;
+                if (ib < 0) ib = 999;
+                if (ia != ib) return ia.CompareTo(ib);
+                return string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase);
+            });
+
+            Dictionary<string, int> provOrder = new Dictionary<string, int>();
+            for (int i = 0; i < _state.Providers.Count; i++)
+                provOrder[_state.Providers[i].Name] = i;
+
+            for (int i = 0; i < gs.Count; i++)
+            {
+                GroupModel g = gs[i];
+                ToolStripMenuItem gm = new ToolStripMenuItem(g.Name);
+                if (g.Type == "Selector")
+                {
+                    List<string> nodes = new List<string>(g.All);
+                    Dictionary<string, int> origIdx = new Dictionary<string, int>();
+                    for (int j = 0; j < nodes.Count; j++) origIdx[nodes[j]] = j;
+                    nodes.Sort(delegate(string a, string b)
+                    {
+                        string pA = _state.NodeProviderMap.ContainsKey(a) ? _state.NodeProviderMap[a] : "";
+                        string pB = _state.NodeProviderMap.ContainsKey(b) ? _state.NodeProviderMap[b] : "";
+                        int rA = provOrder.ContainsKey(pA) ? provOrder[pA] : 9999;
+                        int rB = provOrder.ContainsKey(pB) ? provOrder[pB] : 9999;
+                        if (rA != rB) return rA.CompareTo(rB);
+                        return origIdx[a].CompareTo(origIdx[b]);
+                    });
+                    int maxItems = Math.Min(40, nodes.Count);
+                    for (int j = 0; j < maxItems; j++)
+                    {
+                        string nn = nodes[j];
+                        string prov = _state.NodeProviderMap.ContainsKey(nn) ? _state.NodeProviderMap[nn] : "";
+                        int? d = DelayForItem(nn);
+                        string label = nn;
+                        if (!string.IsNullOrEmpty(prov)) label += "  [" + prov + "]";
+                        if (d.HasValue && d.Value > 0) label += "  " + d.Value.ToString() + "ms";
+                        ToolStripMenuItem ni = new ToolStripMenuItem(label);
+                        ni.Checked = (nn == g.Now);
+                        string gNameCopy = g.Name;
+                        string nCopy = nn;
+                        ni.Click += delegate { SelectNodeAsync(gNameCopy, nCopy); };
+                        gm.DropDownItems.Add(ni);
+                    }
+                }
+                else
+                {
+                    ToolStripMenuItem cur = new ToolStripMenuItem("当前: " + g.ActiveLeaf);
+                    cur.Enabled = false;
+                    gm.DropDownItems.Add(cur);
+                }
+                _miProxies.DropDownItems.Add(gm);
+            }
         }
 
         private void TogglePopup()
@@ -786,14 +960,13 @@ namespace MihomoPanelWin
             FetchStatsAsync();
         }
 
-        private LinkLabel MakeFooterLink(string text, int x)
+        private LinkLabel MakeFooterLink(string text)
         {
             LinkLabel l = new LinkLabel();
             l.Text = text;
             l.LinkColor = Theme.Text;
             l.ActiveLinkColor = Theme.Primary;
             l.LinkBehavior = LinkBehavior.HoverUnderline;
-            l.Location = new Point(x, 6);
             l.AutoSize = true;
             l.Font = new Font("Microsoft YaHei UI", 8.5f);
             return l;
@@ -807,8 +980,8 @@ namespace MihomoPanelWin
             b.FlatAppearance.BorderSize = 0;
             b.ForeColor = Theme.Text;
             b.BackColor = Theme.Card;
-            b.Width = 30;
-            b.Font = new Font("Segoe UI Symbol", 11f);
+            b.Width = S(34);
+            b.Font = new Font("Segoe UI Symbol", 11.5f);
             b.Cursor = Cursors.Hand;
             return b;
         }
@@ -822,7 +995,7 @@ namespace MihomoPanelWin
             lt.ForeColor = Theme.Muted;
             lt.Font = new Font("Microsoft YaHei UI", 7.5f);
             lt.Dock = DockStyle.Top;
-            lt.Height = 16;
+            lt.Height = S(20);
             lt.TextAlign = ContentAlignment.BottomCenter;
 
             Label lv = new Label();
@@ -1197,8 +1370,9 @@ namespace MihomoPanelWin
                 return;
             }
             _quotaPanel.Visible = true;
-            int y = 8;
-            int w = Math.Max(200, _quotaPanel.ClientSize.Width - 24);
+            int y = S(8);
+            int w = Math.Max(S(200), _quotaPanel.ClientSize.Width - S(24));
+            int rowH = S(34);
             for (int i = 0; i < items.Count; i++)
             {
                 ProviderModel p = items[i];
@@ -1206,8 +1380,8 @@ namespace MihomoPanelWin
                 Color col = ratio > 0.35 ? Theme.Primary : (ratio > 0.15 ? Theme.Amber : Theme.Danger);
 
                 Panel row = new Panel();
-                row.Location = new Point(12, y);
-                row.Size = new Size(w, 28);
+                row.Location = new Point(S(12), y);
+                row.Size = new Size(w, rowH);
                 row.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top;
 
                 string subTag = "";
@@ -1230,14 +1404,13 @@ namespace MihomoPanelWin
                 lq.Text = "剩 " + Helpers.FormatQuota(p.Remain) + " / " + Helpers.FormatQuota(p.Total);
                 lq.ForeColor = col;
                 lq.Font = new Font("Consolas", 8.5f, FontStyle.Bold);
-                lq.Location = new Point(0, 0);
                 lq.Dock = DockStyle.Right;
                 lq.AutoSize = true;
                 lq.TextAlign = ContentAlignment.TopRight;
 
                 QuotaBar qb = new QuotaBar();
-                qb.Location = new Point(0, 20);
-                qb.Size = new Size(w, 5);
+                qb.Location = new Point(0, S(24));
+                qb.Size = new Size(w, Math.Max(4, S(5)));
                 qb.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top;
                 qb.SetProgress(ratio, col);
 
@@ -1245,9 +1418,9 @@ namespace MihomoPanelWin
                 row.Controls.Add(lq);
                 row.Controls.Add(qb);
                 _quotaPanel.Controls.Add(row);
-                y += 34;
+                y += rowH + S(8);
             }
-            _quotaPanel.Height = y + 2;
+            _quotaPanel.Height = y + S(2);
             _quotaPanel.ResumeLayout();
         }
 
@@ -1299,8 +1472,10 @@ namespace MihomoPanelWin
             _groupList.SuspendLayout();
             _groupList.Controls.Clear();
 
-            int cardW = Math.Max(220, _groupList.ClientSize.Width - 22);
-            int y = 2;
+            int cardW = Math.Max(S(240), _groupList.ClientSize.Width - S(22));
+            int y = S(4);
+            int hdrH = S(56);
+            int nodeH = S(32);
 
             for (int i = 0; i < list.Count; i++)
             {
@@ -1310,7 +1485,7 @@ namespace MihomoPanelWin
                 string leaf = g.ActiveLeaf;
 
                 Panel card = new Panel();
-                card.Location = new Point(10, y);
+                card.Location = new Point(S(10), y);
                 card.Width = cardW;
                 card.BackColor = Theme.Card;
                 card.BorderStyle = BorderStyle.FixedSingle;
@@ -1318,29 +1493,29 @@ namespace MihomoPanelWin
                 // Header row
                 Panel hdr = new Panel();
                 hdr.Location = new Point(0, 0);
-                hdr.Size = new Size(cardW - 2, 46);
+                hdr.Size = new Size(cardW - 2, hdrH);
                 hdr.Cursor = Cursors.Hand;
 
                 Label arrow = new Label();
                 arrow.Text = expanded ? "▾" : "▸";
                 arrow.ForeColor = Theme.Muted;
-                arrow.Location = new Point(8, 14);
-                arrow.Size = new Size(14, 18);
+                arrow.Location = new Point(S(10), S(18));
+                arrow.Size = new Size(S(16), S(20));
 
                 Label nameLbl = new Label();
                 nameLbl.Text = g.Name + "  (" + g.All.Count.ToString() + ")";
                 nameLbl.ForeColor = Theme.Text;
                 nameLbl.Font = new Font("Microsoft YaHei UI", 9.2f, FontStyle.Bold);
-                nameLbl.Location = new Point(24, 6);
-                nameLbl.Size = new Size(cardW - 110, 19);
+                nameLbl.Location = new Point(S(28), S(8));
+                nameLbl.Size = new Size(cardW - S(118), S(22));
                 nameLbl.AutoEllipsis = true;
 
                 Label chainLbl = new Label();
                 chainLbl.Text = g.ChainDisplay;
                 chainLbl.ForeColor = Theme.Muted;
                 chainLbl.Font = new Font("Microsoft YaHei UI", 8f);
-                chainLbl.Location = new Point(24, 25);
-                chainLbl.Size = new Size(cardW - 110, 16);
+                chainLbl.Location = new Point(S(28), S(30));
+                chainLbl.Size = new Size(cardW - S(118), S(20));
                 chainLbl.AutoEllipsis = true;
 
                 Button delayBtn = new Button();
@@ -1350,8 +1525,8 @@ namespace MihomoPanelWin
                 delayBtn.FlatStyle = FlatStyle.Flat;
                 delayBtn.FlatAppearance.BorderSize = 0;
                 delayBtn.Font = new Font("Consolas", 8.5f, FontStyle.Bold);
-                delayBtn.Size = new Size(52, 24);
-                delayBtn.Location = new Point(cardW - 64, 11);
+                delayBtn.Size = new Size(S(58), S(28));
+                delayBtn.Location = new Point(cardW - S(70), S(14));
                 delayBtn.Cursor = Cursors.Hand;
                 string leafCopy = leaf;
                 delayBtn.Click += delegate { TestNodeDelayAsync(leafCopy); };
@@ -1373,7 +1548,7 @@ namespace MihomoPanelWin
                 hdr.Controls.Add(delayBtn);
                 card.Controls.Add(hdr);
 
-                int cardH = 48;
+                int cardH = hdrH + 2;
                 if (expanded)
                 {
                     List<string> nodes = new List<string>();
@@ -1401,7 +1576,7 @@ namespace MihomoPanelWin
                         return origIdx[a].CompareTo(origIdx[b]);
                     });
 
-                    int ny = 48;
+                    int ny = hdrH + 2;
                     for (int j = 0; j < nodes.Count; j++)
                     {
                         string nodeName = nodes[j];
@@ -1410,8 +1585,8 @@ namespace MihomoPanelWin
                         string prov = _state.NodeProviderMap.ContainsKey(nodeName) ? _state.NodeProviderMap[nodeName] : "";
 
                         Panel nrow = new Panel();
-                        nrow.Location = new Point(4, ny);
-                        nrow.Size = new Size(cardW - 10, 26);
+                        nrow.Location = new Point(S(4), ny);
+                        nrow.Size = new Size(cardW - S(10), nodeH);
                         nrow.BackColor = sel ? Color.FromArgb(30, 159, 232, 141) : Theme.Inner;
                         nrow.Cursor = Cursors.Hand;
 
@@ -1422,8 +1597,8 @@ namespace MihomoPanelWin
                         nl.Text = display;
                         nl.ForeColor = sel ? Theme.Primary : Theme.Text;
                         nl.Font = new Font("Microsoft YaHei UI", 8.2f, sel ? FontStyle.Bold : FontStyle.Regular);
-                        nl.Location = new Point(6, 4);
-                        nl.Size = new Size(cardW - 72, 18);
+                        nl.Location = new Point(S(8), S(6));
+                        nl.Size = new Size(cardW - S(82), nodeH - S(10));
                         nl.AutoEllipsis = true;
 
                         Button ndBtn = new Button();
@@ -1433,8 +1608,8 @@ namespace MihomoPanelWin
                         ndBtn.FlatStyle = FlatStyle.Flat;
                         ndBtn.FlatAppearance.BorderSize = 0;
                         ndBtn.Font = new Font("Consolas", 8f, FontStyle.Bold);
-                        ndBtn.Size = new Size(46, 20);
-                        ndBtn.Location = new Point(cardW - 60, 3);
+                        ndBtn.Size = new Size(S(52), S(24));
+                        ndBtn.Location = new Point(cardW - S(68), S(4));
                         ndBtn.Cursor = Cursors.Hand;
                         string nCopy = nodeName;
                         ndBtn.Click += delegate { TestNodeDelayAsync(nCopy); };
@@ -1451,14 +1626,14 @@ namespace MihomoPanelWin
                         nrow.Controls.Add(nl);
                         nrow.Controls.Add(ndBtn);
                         card.Controls.Add(nrow);
-                        ny += 28;
+                        ny += nodeH + S(3);
                     }
-                    cardH = ny + 6;
+                    cardH = ny + S(6);
                 }
 
                 card.Height = cardH;
                 _groupList.Controls.Add(card);
-                y += cardH + 6;
+                y += cardH + S(8);
             }
 
             _groupList.ResumeLayout();
