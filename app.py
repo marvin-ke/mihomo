@@ -160,6 +160,8 @@ def _sync_rules_and_hosts(cfg: Dict[str, Any], custom_rules: List[Dict[str, Any]
         hosts.pop(hk, None)
 
     for r in custom_rules:
+        if r.get("enabled") is False:
+            continue
         if not str(r.get("value") or "").strip():
             continue
         line, host_domain = _validate_and_format_rule(r)
@@ -611,10 +613,41 @@ class Handler(BaseHTTPRequestHandler):
                 self._json({"ok": False, "error": str(err)}, 500)
             return
 
+        if path == "/api/system/config":
+            try:
+                cfg = _mihomo_req("GET", "/configs", timeout=5.0) or {}
+                ver = {}
+                try:
+                    ver = _mihomo_req("GET", "/version", timeout=3.0) or {}
+                except Exception:
+                    pass
+                self._json({
+                    "ok": True,
+                    "version": ver.get("version", ""),
+                    "config": {
+                        "mode": cfg.get("mode", "rule"),
+                        "allow-lan": bool(cfg.get("allow-lan", False)),
+                        "ipv6": bool(cfg.get("ipv6", False)),
+                        "unified-delay": bool(cfg.get("unified-delay", False)),
+                        "tcp-concurrent": bool(cfg.get("tcp-concurrent", False)),
+                        "log-level": str(cfg.get("log-level", "info")),
+                        "mixed-port": int(cfg.get("mixed-port") or 0),
+                        "redir-port": int(cfg.get("redir-port") or 0),
+                        "tproxy-port": int(cfg.get("tproxy-port") or 0),
+                        "tun": bool((cfg.get("tun") or {}).get("enable", False)),
+                    },
+                })
+            except Exception as err:
+                self._json({"ok": False, "error": str(err)}, 500)
+            return
+
         if path == "/api/logs":
             qs = urllib.parse.parse_qs(parsed.query)
             q = (qs.get("q") or [""])[0].strip().lower()
+            lvl = (qs.get("level") or [""])[0].strip().lower()
             lines = list(_LOG_BUF)
+            if lvl in ("info", "warning", "error", "debug"):
+                lines = [ln for ln in lines if f"[{lvl}]" in ln.lower()]
             if q:
                 lines = [ln for ln in lines if q in ln.lower()]
             self._json({"ok": True, "lines": lines[-250:]})
@@ -907,6 +940,48 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     _mihomo_req("DELETE", "/connections", timeout=5.0)
                 return self._json({"ok": True})
+
+            if path == "/api/system/config":
+                allowed = {}
+                for k in ("allow-lan", "ipv6", "unified-delay", "tcp-concurrent"):
+                    if k in body:
+                        allowed[k] = bool(body[k])
+                if "log-level" in body:
+                    lv = str(body["log-level"]).lower()
+                    if lv in ("silent", "error", "warning", "info", "debug"):
+                        allowed["log-level"] = lv
+                if not allowed:
+                    return self._json({"ok": False, "error": "无有效配置项"}, 400)
+                _mihomo_req("PATCH", "/configs", allowed, timeout=10.0)
+                return self._json({"ok": True, "applied": allowed})
+
+            if path == "/api/system/action":
+                act = str(body.get("action") or "").strip()
+                if act == "flush_fakeip":
+                    _mihomo_req("POST", "/cache/fakeip/flush", {}, timeout=10.0)
+                    return self._json({"ok": True, "message": "已清空 FakeIP 缓存"})
+                if act == "flush_dns":
+                    _mihomo_req("POST", "/cache/dns/flush", {}, timeout=10.0)
+                    return self._json({"ok": True, "message": "已清空 DNS 缓存"})
+                if act == "update_geo":
+                    _mihomo_req("POST", "/configs/geo", {}, timeout=60.0)
+                    return self._json({"ok": True, "message": "GEO 数据库已更新"})
+                if act == "reload_config":
+                    selections = _snapshot_selections()
+                    _reload_core()
+                    time.sleep(0.35)
+                    _restore_selections(selections)
+                    return self._json({"ok": True, "message": "配置已重载（已保留节点选择）"})
+                if act == "restart_core":
+                    selections = _snapshot_selections()
+                    if Path("/etc/init.d/shellcrash").exists():
+                        _reload_core()
+                    else:
+                        _mihomo_req("POST", "/restart", {}, timeout=15.0)
+                    time.sleep(0.5)
+                    _restore_selections(selections)
+                    return self._json({"ok": True, "message": "内核已重启"})
+                return self._json({"ok": False, "error": "未知操作"}, 400)
 
             if path == "/api/rules/save":
                 rules = body.get("rules") or []
