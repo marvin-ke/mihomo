@@ -1410,6 +1410,14 @@
             <button class="btn btn-sm" onclick="runSysAction('reload_config')">↻ 重载配置</button>
             <button class="btn btn-sm btn-danger" onclick="runSysAction('restart_core')">⚡ 重启内核</button>
           </div>
+          <div class="sec-title" style="margin:18px 0 8px;font-size:13px">登录密码保护 <span id="authStatusBadge" class="badge-prov" style="font-weight:400"></span></div>
+          <div class="sys-desc" style="margin-bottom:10px">设置后访问网页需输入账号密码（HTTP Basic Auth，反代到公网时建议配合 HTTPS 开启）。</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+            <input class="input" id="authUser" placeholder="用户名（默认 admin）" style="width:160px" />
+            <input class="input" id="authPass" type="password" placeholder="新密码" style="width:180px" />
+            <button class="btn btn-primary btn-sm" onclick="savePanelAuth()">保存密码</button>
+            <button class="btn btn-sm btn-danger" onclick="clearPanelAuth()">清除密码</button>
+          </div>
         </section>
       </div>
     </main>
@@ -1547,7 +1555,31 @@
         document.getElementById('sysAllowLan').checked = Boolean(c['allow-lan']);
         document.getElementById('sysLogLevel').value = c['log-level'] || 'info';
         document.getElementById('sysPortsDesc').textContent = `Mixed ${c['mixed-port'] || '-'} · Redir ${c['redir-port'] || '-'} · TProxy ${c['tproxy-port'] || '-'}`;
+        const a = r.auth || {};
+        const ab = document.getElementById('authStatusBadge');
+        if (ab) ab.textContent = a.enabled ? (a.via_env ? '已启用（环境变量）' : '已启用') : '未开启（免密）';
+        const au = document.getElementById('authUser');
+        if (au && !au.value) au.value = a.user || 'admin';
       } catch (e) {}
+    }
+    async function savePanelAuth() {
+      const user = (document.getElementById('authUser').value || '').trim() || 'admin';
+      const password = document.getElementById('authPass').value || '';
+      if (!password) { toast('请输入新密码（如需关闭请点「清除密码」）'); return; }
+      const r = await api('/api/system/auth', { user, password });
+      if (r.ok) {
+        document.getElementById('authPass').value = '';
+        toast(r.message || '密码已保存');
+        fetchSysConfig();
+      } else toast(r.error || '保存失败');
+    }
+    async function clearPanelAuth() {
+      if (!confirm('确认清除登录密码并恢复免密访问？')) return;
+      const r = await api('/api/system/auth', { user: 'admin', password: '' });
+      if (r.ok) {
+        toast(r.message || '已清除密码');
+        fetchSysConfig();
+      } else toast(r.error || '清除失败');
     }
     async function patchSysConfig(payload) {
       const r = await api('/api/system/config', payload);

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 import hmac
 import ipaddress
 import json
@@ -514,8 +515,19 @@ class Handler(BaseHTTPRequestHandler):
             return {}
         return json.loads(self.rfile.read(length).decode("utf-8"))
 
+    def _get_auth_creds(self) -> Tuple[str, str, bool]:
+        """Return (user, pass_or_hash, is_hashed). Env var PANEL_PASS takes precedence."""
+        if PANEL_PASS:
+            return PANEL_USER, PANEL_PASS, False
+        st = _read_state()
+        pa = st.get("panel_auth") or {}
+        if isinstance(pa, dict) and pa.get("pass_hash"):
+            return str(pa.get("user") or "admin"), str(pa["pass_hash"]), True
+        return "", "", False
+
     def _check_auth(self) -> bool:
-        if not PANEL_PASS:
+        expected_user, expected_secret, is_hashed = self._get_auth_creds()
+        if not expected_secret:
             return True
         auth = self.headers.get("Authorization") or ""
         if auth.startswith("Basic "):
@@ -523,8 +535,13 @@ class Handler(BaseHTTPRequestHandler):
                 decoded = base64.b64decode(auth[6:].strip()).decode("utf-8")
                 if ":" in decoded:
                     user, pwd = decoded.split(":", 1)
-                    if hmac.compare_digest(user, PANEL_USER) and hmac.compare_digest(pwd, PANEL_PASS):
-                        return True
+                    if hmac.compare_digest(user, expected_user):
+                        if is_hashed:
+                            got_hash = hashlib.sha256(pwd.encode("utf-8")).hexdigest()
+                            if hmac.compare_digest(got_hash, expected_secret):
+                                return True
+                        elif hmac.compare_digest(pwd, expected_secret):
+                            return True
             except Exception:
                 pass
         raw = b"Unauthorized"
@@ -649,9 +666,15 @@ class Handler(BaseHTTPRequestHandler):
                     ver = _mihomo_req("GET", "/version", timeout=3.0) or {}
                 except Exception:
                     pass
+                eu, es, _ = self._get_auth_creds()
                 self._json({
                     "ok": True,
                     "version": ver.get("version", ""),
+                    "auth": {
+                        "enabled": bool(es),
+                        "user": eu or "admin",
+                        "via_env": bool(PANEL_PASS),
+                    },
                     "config": {
                         "mode": cfg.get("mode", "rule"),
                         "allow-lan": bool(cfg.get("allow-lan", False)),
@@ -970,6 +993,23 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     _mihomo_req("DELETE", "/connections", timeout=5.0)
                 return self._json({"ok": True})
+
+            if path == "/api/system/auth":
+                if PANEL_PASS:
+                    return self._json({"ok": False, "error": "当前由环境变量 PANEL_PASS 托管，请在启动脚本中修改"}, 400)
+                user = str(body.get("user") or "admin").strip() or "admin"
+                pwd = str(body.get("password") or "")
+                state = _read_state()
+                if not pwd:
+                    state.pop("panel_auth", None)
+                    _write_state(state)
+                    return self._json({"ok": True, "enabled": False, "message": "已清除密码，恢复免密访问"})
+                state["panel_auth"] = {
+                    "user": user,
+                    "pass_hash": hashlib.sha256(pwd.encode("utf-8")).hexdigest(),
+                }
+                _write_state(state)
+                return self._json({"ok": True, "enabled": True, "user": user, "message": "登录密码已保存，刷新页面即可生效"})
 
             if path == "/api/system/config":
                 allowed = {}
